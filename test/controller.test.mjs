@@ -489,6 +489,33 @@ test("a stable healthy tick never acquires the durable operation lease", async (
   );
 });
 
+test("a stable background Windows tick defers renderer inspection", async () => {
+  const fx = fixture({
+    state: { persistenceEnabled: false },
+    session: activeSession({ keepUntilProcessExit: true }),
+    backgroundRegistered: false,
+  });
+  const foregroundChecks = [];
+  fx.deps.shouldInspectSkin = async (candidate) => {
+    foregroundChecks.push(clone(candidate));
+    return false;
+  };
+  const controller = createSkinController(fx.deps);
+  await controller.start();
+  fx.calls.lease.length = 0;
+  fx.calls.inspect.length = 0;
+  fx.calls.probe.length = 0;
+
+  const current = await controller.tick();
+
+  assert.equal(current.action, "idle");
+  assert.equal(current.rendererInspectionDeferred, true);
+  assert.deepEqual(foregroundChecks.at(-1), CURRENT_PROCESS);
+  assert.deepEqual(fx.calls.lease, []);
+  assert.equal(fx.calls.inspect.length, 0);
+  assert.equal(fx.calls.probe.length, 1);
+});
+
 test("a healthy tick discards unused trailing port proof", async () => {
   let discarded = 0;
   const fx = fixture();

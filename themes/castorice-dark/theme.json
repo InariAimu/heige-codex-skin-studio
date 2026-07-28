@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "castorice-dark",
+  "name": "Castorice · Dark",
+  "hero": "hero.webp",
+  "appearance": "dark",
+  "previewFocus": { "x": 68, "y": 30 },
+  "colors": {
+    "accent": "#6D3A8C",
+    "secondary": "#B889D6",
+    "surface": "#17101F",
+    "text": "#FFFFFF"
+  },
+  "copy": { "tagline": "Castorice  " }
+}

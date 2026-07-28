@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   classifyWindowsPreflightSnapshot,
   decodeWindowsAppIdentityToken,
+  queryWindowsForegroundProcessId,
   queryWindowsRuntimeSnapshot,
 } from "../src/windows-runtime.mjs";
 import {
@@ -68,6 +69,38 @@ function appIdentityToken(app = APP) {
   };
   return Buffer.from(JSON.stringify(document), "utf8").toString("base64url");
 }
+
+test("Windows foreground query is hidden and returns one bounded PID", async () => {
+  const calls = [];
+  const pid = await queryWindowsForegroundProcessId({
+    powershellPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    env: {
+      SystemRoot: "C:\\Windows",
+      PATH: "C:\\Windows\\System32",
+    },
+    execFileImpl: async (file, args, options) => {
+      calls.push({ file, args, options });
+      return { stdout: "4242", stderr: "" };
+    },
+  });
+  assert.equal(pid, 4242);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.windowsHide, true);
+  assert.equal(calls[0].options.maxBuffer, 64 * 1024);
+  assert.match(calls[0].args.at(-1), /GetForegroundWindow/);
+
+  assert.equal(await queryWindowsForegroundProcessId({
+    powershellPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    execFileImpl: async () => ({ stdout: "0", stderr: "" }),
+  }), null);
+  await assert.rejects(
+    queryWindowsForegroundProcessId({
+      powershellPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      execFileImpl: async () => ({ stdout: "4.2", stderr: "" }),
+    }),
+    /invalid PID/i,
+  );
+});
 
 test("Windows runtime query uses one trusted PowerShell command and accepts only strict JSON", async () => {
   const calls = [];

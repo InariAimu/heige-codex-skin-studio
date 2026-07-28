@@ -244,8 +244,8 @@ function Get-HeiGeEntrypointProcessMode {
                 ParentProcessId = $parentProcessId
                 Path = Get-HeiGeFullPath -Path $path
             }
-        } elseif (Test-HeiGeCodexInternalBackendPath -Path $path) {
-            # Ignore the Desktop task backend under %LOCALAPPDATA%\OpenAI\Codex\bin.
+        } elseif (Test-HeiGeCodexInternalBackendPath -Path $path -AppInfo $Context.App) {
+            # Ignore a task backend only when its path is trusted by the bound app context.
             continue
         } else {
             throw "Codex 候选进程不属于已绑定的不可变应用身份。"
@@ -837,10 +837,10 @@ function Invoke-HeiGeApplyWithContext {
     }
     Start-HeiGeEntrypointCdp -Context $Context -Port $Port -StartCdpProvider $StartCdpProvider
     Write-Host "注入：正在向 Codex 应用皮肤（无需点击，请稍候）……"
-    if (-not $StartCdpProvider) {
-        # StartCdp 路径已尝试拉前台；这里再推一次，覆盖「端口早已就绪」的快路径。
-        Show-HeiGeCodexWindow -AppInfo $Context.App -ProcessProvider $ProcessProvider | Out-Null
-    }
+    # 注入前不再重复拉前台；后台 SetForegroundWindow 会让任务栏持续闪烁。
+    # if (-not $StartCdpProvider) {
+    #     Show-HeiGeCodexWindow -AppInfo $Context.App -ProcessProvider $ProcessProvider | Out-Null
+    # }
     $arguments = @("apply")
     if ([string]::IsNullOrWhiteSpace($Theme)) {
         $arguments += "--prefer-stored"

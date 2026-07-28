@@ -102,11 +102,6 @@ async function openFakeSession({ commandTimeoutMs = 100 } = {}) {
   assert.ok(socket, "open() should construct a WebSocket");
   assert.equal(socket.url, LOOPBACK_SOCKET_URL);
   socket.open();
-  assert.deepEqual(
-    socket.sent.map(({ method }) => method),
-    ["Runtime.enable", "Page.enable"],
-  );
-  for (const { id } of socket.sent) socket.respond(id, {});
   await opening;
 
   return { session, socket };
@@ -336,8 +331,9 @@ test("CdpSession refuses non-loopback debugger sockets", () => {
   );
 });
 
-test("open enables the Runtime and Page domains", async () => {
-  const { session } = await openFakeSession();
+test("open does not enable CDP event domains", async () => {
+  const { session, socket } = await openFakeSession();
+  assert.deepEqual(socket.sent, []);
   session.close();
 });
 

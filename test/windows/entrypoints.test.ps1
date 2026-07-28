@@ -1903,7 +1903,7 @@ try {
         Assert-Match 'exit /b %HEIGE_EXIT%' $bat
     }
 
-    Test-Case "Wait-HeiGeCodexMainRenderer nudges the window until the main renderer appears" {
+    Test-Case "Wait-HeiGeCodexMainRenderer waits without touching the native window" {
         $context = New-TestEntrypointContext
         $sleeps = New-Object System.Collections.Generic.List[int]
         $shows = New-Object System.Collections.Generic.List[object]
@@ -1926,7 +1926,7 @@ try {
             }
         Assert-True $result.Ready
         Assert-equal 3 $result.Attempts
-        Assert-True ($shows.Count -ge 1)
+        Assert-Equal 0 $shows.Count
         Assert-True ($sleeps.Count -ge 2)
         Assert-True (@($sleeps | Where-Object { $_ -eq 250 }).Count -ge 1)
     }

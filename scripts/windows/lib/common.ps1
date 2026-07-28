@@ -343,7 +343,10 @@ function Get-CodexWin32Candidates {
 }
 
 function Test-HeiGeCodexInternalBackendPath {
-    param([AllowNull()][string]$Path)
+    param(
+        [AllowNull()][string]$Path,
+        [AllowNull()]$AppInfo
+    )
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
     try {
         $full = Get-HeiGeFullPath -Path $Path
@@ -355,6 +358,20 @@ function Test-HeiGeCodexInternalBackendPath {
     if ($env:LOCALAPPDATA) {
         $binRoot = Join-Path $env:LOCALAPPDATA "OpenAI\Codex\bin"
         if (Test-HeiGePathWithin -Root $binRoot -Path $full) { return $true }
+    }
+    # Current Win32 builds bundle the task backend as resources\codex.exe next
+    # to the ChatGPT.exe desktop shell. Only ignore it when it is beneath the
+    # already-bound app root; an unrelated codex.exe must still fail ownership.
+    if ($null -ne $AppInfo -and [string]$AppInfo.Kind -ceq "Win32" -and
+        -not [string]::IsNullOrWhiteSpace([string]$AppInfo.InstallPath)) {
+        $resourcesRoot = Join-Path ([string]$AppInfo.InstallPath) "resources"
+        if (Test-HeiGePathWithin -Root $resourcesRoot -Path $full) {
+            if ([string]::IsNullOrWhiteSpace([string]$AppInfo.ExecutablePath)) { return $true }
+            return -not $full.Equals(
+                (Get-HeiGeFullPath -Path ([string]$AppInfo.ExecutablePath)),
+                [System.StringComparison]::OrdinalIgnoreCase
+            )
+        }
     }
     return $false
 }
@@ -1105,6 +1122,7 @@ namespace HeiGe {
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     public const int SW_RESTORE = 9;
     public const int SW_SHOW = 5;
+    public const int SW_SHOWNOACTIVATE = 4;
     public const int ASFW_ANY = -1;
 
     public static List<IntPtr> FindVisibleWindows(int[] processIds) {
@@ -1128,6 +1146,10 @@ namespace HeiGe {
 
     public static bool ForceForeground(IntPtr hWnd) {
       if (hWnd == IntPtr.Zero) return false;
+      // Theme application must not steal focus or leave an attention marker on
+      // the Windows taskbar. Show the window without activating it.
+      return ShowWindowAsync(hWnd, SW_SHOWNOACTIVATE);
+      /* Foreground forcing intentionally disabled:
       AllowSetForegroundWindow(ASFW_ANY);
       ShowWindowAsync(hWnd, SW_RESTORE);
       ShowWindow(hWnd, SW_SHOW);
@@ -1152,6 +1174,7 @@ namespace HeiGe {
         if (attachedTarget) AttachThreadInput(currentThread, targetThread, false);
         if (attachedFront) AttachThreadInput(currentThread, foregroundThread, false);
       }
+      */
     }
   }
 }
@@ -1159,37 +1182,14 @@ namespace HeiGe {
 }
 
 function Show-HeiGeCodexWindow {
-    # Best-effort：把已在跑的 Codex 主窗口拉到前台。商店版冷启动常在后台，
-    # 不点任务栏时注入会长时间静默，看起来像「要点一下才继续」。
-    # 注意：不要对已带 CDP 参数的商店实例再发无参 ActivateApplication，
-    # 否则可能被无调试会话接管，反而把换肤打挂。
+    # Window activation is completely disabled. Even SW_SHOWNOACTIVATE still
+    # mutates native window state and can interact badly with Electron's own
+    # focus handling on Windows.
     param(
         [Parameter(Mandatory = $true)]$AppInfo,
         [scriptblock]$ProcessProvider
     )
-    Initialize-HeiGeWindowActivationType
-    $mains = @(Get-HeiGeOwnedCodexMainProcesses -AppInfo $AppInfo -ProcessProvider $ProcessProvider)
-    $processIds = @($mains | ForEach-Object { [int]$_.Id } | Where-Object { $_ -gt 0 } | Sort-Object -Unique)
-    $handles = New-Object System.Collections.Generic.List[IntPtr]
-    foreach ($process in $mains) {
-        try {
-            $handle = [IntPtr]$process.MainWindowHandle
-            if ($handle -ne [IntPtr]::Zero) { $handles.Add($handle) | Out-Null }
-        } catch {}
-    }
-    try {
-        foreach ($handle in @([HeiGe.WindowActivation]::FindVisibleWindows([int[]]$processIds))) {
-            if (-not $handles.Contains($handle)) { $handles.Add($handle) | Out-Null }
-        }
-    } catch {}
-
-    $shown = $false
-    foreach ($handle in $handles) {
-        try {
-            if ([HeiGe.WindowActivation]::ForceForeground($handle)) { $shown = $true }
-        } catch {}
-    }
-    return $shown
+    return $false
 }
 
 function Test-HeiGeCodexMainRenderer {
@@ -1223,7 +1223,7 @@ function Test-HeiGeCodexMainRenderer {
 }
 
 function Wait-HeiGeCodexMainRenderer {
-    # CDP 端口先开、主窗口 renderer 后到。等待期间主动拉前台，避免用户手工点任务栏。
+    # CDP 端口先开、主窗口 renderer 后到；只轮询 renderer，不操作原生窗口。
     param(
         [ValidateRange(1024, 65535)][int]$Port = 9341,
         [Parameter(Mandatory = $true)]$AppInfo,
@@ -1250,16 +1250,17 @@ function Wait-HeiGeCodexMainRenderer {
     Write-Host "等待 Codex 主窗口就绪（无需点击，请稍候）……"
     for ($i = 0; $i -lt $attempts; $i++) {
         if ([bool](& $MainRendererProvider $Port)) {
-            & $ShowWindowProvider $AppInfo | Out-Null
             Write-Host "Codex 主窗口已就绪。"
             return [pscustomobject][ordered]@{
                 Ready = $true
                 Attempts = ($i + 1)
             }
         }
-        if (($i % 8) -eq 0) {
-            & $ShowWindowProvider $AppInfo | Out-Null
-        }
+        # Repeated foreground nudges are intentionally disabled. They can leave
+        # Codex flashing for attention on the Windows taskbar.
+        # if (($i % 8) -eq 0) {
+        #     & $ShowWindowProvider $AppInfo | Out-Null
+        # }
         if (($i + 1) % 8 -eq 0) {
             Write-Host ("仍在等待主窗口… {0}/{1}（约 {2} 秒）" -f `
                 ($i + 1), $attempts, [int](($i + 1) * 0.25))

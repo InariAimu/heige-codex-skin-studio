@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "cyrene-light",
+  "name": "Cyrene · Light",
+  "hero": "hero.webp",
+  "appearance": "light",
+  "previewFocus": { "x": 62, "y": 38 },
+  "colors": {
+    "accent": "#E8A0C4",
+    "secondary": "#B9A7E6",
+    "surface": "#FFF6FB",
+    "text": "#594763"
+  }
+}

@@ -94,6 +94,7 @@ import {
 } from "./theme-store.mjs";
 import {
   classifyWindowsPreflightSnapshot,
+  queryWindowsForegroundProcessId,
   queryWindowsRuntimeSnapshot,
   validateWindowsRuntimeSnapshot,
 } from "./windows-runtime.mjs";
@@ -1457,6 +1458,10 @@ export async function productionController({
       powershellPath: windowsPowerShellPath(),
       commonScriptPath: join(repositoryRoot, "scripts", "windows", "lib", "common.ps1"),
     }));
+  const queryWindowsForeground = deps.queryWindowsForegroundProcessId ?? (() =>
+    queryWindowsForegroundProcessId({
+      powershellPath: windowsPowerShellPath(),
+    }));
   const probeWindows = platform === "win32"
     ? createWindowsRuntimeProbe({ port, queryWindowsRuntime })
     : null;
@@ -1579,6 +1584,19 @@ export async function productionController({
     validatePortOwner: controllerPortOwnerValidator,
     ...(typeof probeWindows?.discardPortProof === "function"
       ? { discardPortProof: () => probeWindows.discardPortProof() }
+      : {}),
+    ...(platform === "win32"
+      ? {
+        shouldInspectSkin: async (processIdentity) => {
+          try {
+            return (await queryWindowsForeground()) === processIdentity?.pid;
+          } catch {
+            // If foreground detection is unavailable, retain the existing
+            // health check instead of silently disabling repair.
+            return true;
+          }
+        },
+      }
       : {}),
     inspectSkin: (options = {}) => deps.skinStatus({
       port,

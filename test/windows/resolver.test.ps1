@@ -296,6 +296,20 @@ process.stdout.write(JSON.stringify(app));
         Assert-False (Test-HeiGeCodexInternalBackendPath -Path $script:Win32Exe)
     }
 
+    Test-Case "Bound Win32 resources backend is ignored without trusting foreign lookalikes" {
+        $backend = Join-Path $script:Win32Root "resources\codex.exe"
+        $foreign = Join-Path $script:Root "Foreign Codex\resources\codex.exe"
+        New-Item -ItemType Directory -Path (Split-Path $backend -Parent) -Force | Out-Null
+        New-Item -ItemType File -Path $backend -Force | Out-Null
+        New-Item -ItemType Directory -Path (Split-Path $foreign -Parent) -Force | Out-Null
+        New-Item -ItemType File -Path $foreign -Force | Out-Null
+
+        Assert-True (Test-HeiGeCodexInternalBackendPath -Path $backend -AppInfo $script:Win32App)
+        Assert-False (Test-HeiGeCodexInternalBackendPath -Path $backend)
+        Assert-False (Test-HeiGeCodexInternalBackendPath -Path $foreign -AppInfo $script:Win32App)
+        Assert-False (Test-HeiGeCodexInternalBackendPath -Path $script:Win32Exe -AppInfo $script:Win32App)
+    }
+
     Test-Case "Store alias is preferred when it exists" {
         $alias = Join-Path $script:LocalAppData ("Microsoft\WindowsApps\" + $script:Packages[1].PackageFamilyName + "\Codex.exe")
         New-Item -ItemType Directory -Path (Split-Path $alias -Parent) -Force | Out-Null

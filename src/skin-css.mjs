@@ -36,6 +36,9 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
     text: color(theme.colors?.text, DEFAULT_COLORS.text),
   };
   const id = String(theme.id ?? "custom").replace(/[^a-z0-9_-]/gi, "");
+  const modeLabel = typeof theme.copy?.tagline === "string" && theme.copy.tagline.trim()
+    ? theme.copy.tagline.trim()
+    : null;
 
   return `/* HEIGE_CODEX_SKIN:${id} */
 :root[data-codex-window-type="electron"] {
@@ -55,7 +58,7 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
 #root {
   color: var(--heige-text) !important;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--heige-surface) 96%, transparent) 0 22%, transparent 46%),
+    linear-gradient(90deg, color-mix(in srgb, var(--heige-surface) 80%, transparent) 0 22%, transparent 46%),
     linear-gradient(180deg, transparent 0 45%, color-mix(in srgb, var(--heige-surface) 78%, transparent) 78% 100%),
     /* 不用 fixed 背景附着：流式输出/滚动时会强制整视口逐帧重绘 */
     url(${JSON.stringify(heroDataUrl)}) right center / cover no-repeat !important;
@@ -87,10 +90,9 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
 }
 
 .app-shell-left-panel {
-  background: color-mix(in srgb, var(--heige-surface) 88%, transparent) !important;
-  border-right: 1px solid color-mix(in srgb, var(--heige-accent) 45%, transparent) !important;
-  /* blur 从 20px 降到 8px：背板是高频变化的对话区，大半径模糊会逐帧重采样 */
-  backdrop-filter: blur(8px) saturate(1.12);
+  background: transparent !important;
+  border-right-color: transparent !important;
+  backdrop-filter: none !important;
 }
 
 .main-surface,
@@ -142,20 +144,58 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
   opacity: 1 !important;
 }
 
-/*
- * Codex 的原生信息看板与顶部雾面按钮保持浅色背景。
- * 深色主题不能让这些局部表面继续继承浅色主题正文，否则会失去对比度。
- */
+/* 环境信息面板复用阅读增强的主题表面；顶部原生浅色按钮仍使用固定深色文字。 */
+[data-pip-obstacle="thread-summary-panel"] {
+  color: var(--heige-text) !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+[data-pip-obstacle="thread-summary-panel"] > div > div.bg-token-dropdown-background {
+  background: color-mix(in srgb, var(--heige-surface) 90%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--heige-accent) 18%, transparent) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-pip-obstacle="thread-summary-panel"] header.bg-token-dropdown-background {
+  background: transparent !important;
+}
+
 [data-pip-obstacle="thread-summary-panel"] button,
 [data-pip-obstacle="thread-summary-panel"] .text-fade-truncate,
 [data-pip-obstacle="thread-summary-panel"] .text-token-foreground {
-  color: var(--heige-native-light-ink) !important;
+  color: var(--heige-text) !important;
 }
 
 div.no-drag.pointer-events-auto button.bg-token-bg-fog {
   color: var(--heige-native-light-ink) !important;
 }
-${logoDataUrl === null ? "" : `
+${modeLabel === null ? "" : `
+/* 当前模式入口使用主题品牌文本；保留原生按钮和下拉箭头的交互。 */
+.app-shell-left-panel button[aria-haspopup="menu"][aria-label*="当前模式"] > span.truncate.font-openai-sans.font-semibold,
+.app-shell-left-panel button[aria-haspopup="menu"][aria-label*="current mode" i] > span.truncate.font-openai-sans.font-semibold {
+  overflow: visible !important;
+  font-size: 0 !important;
+}
+
+.app-shell-left-panel button[aria-haspopup="menu"][aria-label*="当前模式"] > span.truncate.font-openai-sans.font-semibold::before,
+.app-shell-left-panel button[aria-haspopup="menu"][aria-label*="current mode" i] > span.truncate.font-openai-sans.font-semibold::before {
+  content: ${copy(modeLabel)};
+  display: inline-block;
+  color: color-mix(in srgb, var(--heige-secondary) 78%, white) !important;
+  font-family: "Brush Script MT", "Segoe Script", "Comic Sans MS", cursive !important;
+  font-size: 21px !important;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: .01em;
+  text-shadow:
+    0 0 7px color-mix(in srgb, var(--heige-secondary) 62%, transparent),
+    0 1px 0 rgba(255,255,255,.34);
+  transform: skewX(-4deg);
+}
+`}${logoDataUrl === null ? "" : `
 /* 侧栏工作区标题换品牌 Logo，按钮仍可点开模式切换 */
 .app-shell-left-panel button[aria-haspopup="menu"][aria-label*="ChatGPT"] {
   background: url(${JSON.stringify(logoDataUrl)}) left center / contain no-repeat !important;

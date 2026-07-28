@@ -405,19 +405,14 @@ export class CdpSession {
       if (this.closed || this.socketOpen) return;
       this.clearConnectTimer();
       this.socketOpen = true;
-      Promise.all([this.send("Runtime.enable"), this.send("Page.enable")])
-        .then(() => {
-          if (this.closed) return;
-          this.opened = true;
-          const resolve = this.resolveOpen;
-          this.resolveOpen = null;
-          this.rejectOpen = null;
-          resolve?.(this);
-        })
-        .catch((error) => {
-          this.terminate(error);
-          this.closeSocket();
-        });
+      // Runtime.evaluate does not require enabling the Runtime or Page event
+      // domains. Re-enabling both domains on every health-check connection can
+      // make Electron signal activity on the Windows taskbar.
+      this.opened = true;
+      const resolve = this.resolveOpen;
+      this.resolveOpen = null;
+      this.rejectOpen = null;
+      resolve?.(this);
     };
     this.socket.onmessage = (event) => this.handleMessage(event);
     this.socket.onerror = (event) => {

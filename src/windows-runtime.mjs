@@ -24,6 +24,21 @@ const APP_IDENTITY_KEYS = [
   "schemaVersion",
 ];
 
+const WINDOWS_FOREGROUND_PROCESS_SCRIPT = String.raw`Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class HeiGeForegroundProbe {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+}
+'@
+$handle = [HeiGeForegroundProbe]::GetForegroundWindow()
+[uint32]$processId = 0
+if ($handle -ne [IntPtr]::Zero) {
+  [void][HeiGeForegroundProbe]::GetWindowThreadProcessId($handle, [ref]$processId)
+}
+[Console]::Out.Write([string]$processId)`;
+
 const WINDOWS_RUNTIME_SCRIPT = String.raw`& {
 param([string]$CommonScriptPath, [string]$PortText, [string]$AppIdentityToken)
 $ErrorActionPreference = 'Stop'
@@ -49,6 +64,9 @@ foreach ($record in $rawProcesses) {
   $path = [string]$record.ExecutablePath
   # Store/MSIX 子进程偶发 ExecutablePath 为空；跳过而不是整次快照失败。
   if ($pidValue -le 0 -or $parentPid -lt 0 -or [string]::IsNullOrWhiteSpace($path)) {
+    continue
+  }
+  if (Test-HeiGeCodexInternalBackendPath -Path $path -AppInfo $app) {
     continue
   }
   $owner = [pscustomobject]@{ Id = $pidValue; Path = $path; ProcessName = [string]$record.Name }
@@ -418,6 +436,38 @@ export async function queryWindowsRuntimeSnapshot({
     throw new Error("Windows runtime snapshot stdout is not one JSON document", { cause });
   }
   return assertExpectedAppIdentity(validateWindowsRuntimeSnapshot(value), expectedApp);
+}
+
+export async function queryWindowsForegroundProcessId({
+  execFileImpl = execFile,
+  powershellPath,
+  env = process.env,
+} = {}) {
+  absoluteWindowsPath(powershellPath, "trusted Windows PowerShell path");
+  const { stdout, stderr = "" } = await execFileImpl(powershellPath, [
+    "-NoLogo",
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    WINDOWS_FOREGROUND_PROCESS_SCRIPT,
+  ], {
+    env: isolatedWindowsPowerShellEnvironment(env),
+    timeout: 15_000,
+    maxBuffer: 64 * 1024,
+    windowsHide: true,
+  });
+  if (String(stderr).trim().length !== 0) {
+    throw new Error("Windows foreground process query wrote unexpected stderr");
+  }
+  const text = String(stdout).trim();
+  if (!/^(?:0|[1-9][0-9]*)$/.test(text)) {
+    throw new Error("Windows foreground process query returned an invalid PID");
+  }
+  const pid = Number(text);
+  if (!Number.isSafeInteger(pid) || pid < 0) {
+    throw new Error("Windows foreground process PID is invalid");
+  }
+  return pid === 0 ? null : pid;
 }
 
 function uniqueProcesses(processes) {

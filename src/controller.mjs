@@ -406,6 +406,9 @@ function normalizedDependencies(input) {
     discardPortProof: input.discardPortProof === undefined
       ? null
       : requireFunction(input.discardPortProof, "discardPortProof"),
+    shouldInspectSkin: input.shouldInspectSkin === undefined
+      ? null
+      : requireFunction(input.shouldInspectSkin, "shouldInspectSkin"),
     inspectSkin: input.inspectSkin,
     validateThemeSelection: input.validateThemeSelection === undefined
       ? async () => false
@@ -1151,6 +1154,18 @@ export function createSkinController(input) {
       await assertPortOwner(before.process, {
         reuseCurrentProcessSnapshot: true,
       });
+      if (
+        sessionMatches &&
+        deps.shouldInspectSkin !== null &&
+        !(await deps.shouldInspectSkin(before.process))
+      ) {
+        lastKnownState = before.state;
+        consecutiveFailures = 0;
+        return result("idle", expectedMode, before.state, {
+          consecutiveFailures,
+          rendererInspectionDeferred: true,
+        });
+      }
       const observedHealth = await deps.inspectSkin({
         purpose: "renderer-control-request",
         expected: {

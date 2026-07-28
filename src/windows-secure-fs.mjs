@@ -119,9 +119,48 @@ foreach ($entry in $operations) {
       }
       $sidText = [string]$currentSid.Value
       $grant = if ($isDirectory) { '*{0}:(OI)(CI)F' -f $sidText } else { '*{0}:F' -f $sidText }
-      $output = & $icacls $TargetPath /inheritance:r /setowner $sidText /grant:r $grant 2>&1
-      if ($LASTEXITCODE -ne 0) {
-        throw ("Set-Acl failed and icacls fallback failed: {0}; icacls: {1}" -f $detail, (($output | ForEach-Object { [string]$_ }) -join ' '))
+      # icacls accepts these mutation classes separately; combining /setowner
+      # with /inheritance and /grant is rejected on current Windows builds.
+      # /grant:r replaces only the named SID, so remove every observed ACE
+      # identity first; otherwise a stale explicit writer survives the repair.
+      $fallbackAcl = Microsoft.PowerShell.Security\Get-Acl -LiteralPath $TargetPath -ErrorAction Stop
+      $fallbackSids = @($fallbackAcl.GetAccessRules(
+        $true, $true, [System.Security.Principal.SecurityIdentifier]
+      ) | ForEach-Object { [string]$_.IdentityReference.Value } | Sort-Object -Unique)
+      $icaclsSteps = New-Object System.Collections.Generic.List[object]
+      $icaclsSteps.Add([pscustomobject]@{
+        name = 'setowner'
+        arguments = @($TargetPath, '/setowner', ('*{0}' -f $sidText))
+      }) | Out-Null
+      $icaclsSteps.Add([pscustomobject]@{
+        name = 'inheritance'
+        arguments = @($TargetPath, '/inheritance:r')
+      }) | Out-Null
+      foreach ($fallbackSid in $fallbackSids) {
+        $icaclsSteps.Add([pscustomobject]@{
+          name = 'remove'
+          arguments = @($TargetPath, '/remove', ('*{0}' -f $fallbackSid))
+        }) | Out-Null
+      }
+      $icaclsSteps.Add([pscustomobject]@{
+        name = 'grant'
+        arguments = @($TargetPath, '/grant:r', $grant)
+      }) | Out-Null
+      foreach ($step in $icaclsSteps) {
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+          # Windows PowerShell turns redirected native stderr into ErrorRecord;
+          # keep it as bounded diagnostic output and inspect LASTEXITCODE below.
+          $ErrorActionPreference = 'Continue'
+          $arguments = [string[]]$step.arguments
+          $output = @(& $icacls @arguments 2>&1)
+          $exitCode = $LASTEXITCODE
+        } finally {
+          $ErrorActionPreference = $previousErrorActionPreference
+        }
+        if ($exitCode -ne 0) {
+          throw ("Set-Acl failed and icacls {0} fallback failed: {1}; icacls: {2}" -f $step.name, $detail, (($output | ForEach-Object { [string]$_ }) -join ' '))
+        }
       }
     }
   }

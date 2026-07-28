@@ -8,15 +8,30 @@ test("builds one fast generic skin from a theme and image data URL", () => {
     theme: {
       id: "miku-488137",
       colors: { accent: "#19c9e5", secondary: "#ed6ec1", surface: "#f5f6fc", text: "#122c60" },
-      copy: { brand: "Miku Codex", headline: "一起创造吧" },
+      copy: { brand: "Miku Codex", headline: "一起创造吧", tagline: "Castorice" },
     },
     heroDataUrl: "data:image/webp;base64,AAAA",
   });
 
   assert.match(css, /HEIGE_CODEX_SKIN:miku-488137/);
   assert.match(css, /data:image\/webp;base64,AAAA/);
-  assert.match(css, /\.app-shell-left-panel/);
+  assert.match(
+    css,
+    /\.app-shell-left-panel\s*\{[^}]*background:\s*transparent\s*!important[^}]*border-right-color:\s*transparent\s*!important[^}]*backdrop-filter:\s*none\s*!important/s,
+  );
   assert.match(css, /\.composer-surface-chrome/);
+  assert.match(
+    css,
+    /linear-gradient\(90deg,\s*color-mix\(in srgb, var\(--heige-surface\) 80%, transparent\) 0 22%, transparent 46%\)/,
+  );
+  assert.match(
+    css,
+    /aria-label\*="当前模式"[^}]*font-size:\s*0\s*!important/s,
+  );
+  assert.match(
+    css,
+    /aria-label\*="当前模式"[^}]*::before[^}]*content:\s*"Castorice"[^}]*color-mix\(in srgb, var\(--heige-secondary\) 78%, white\)[^}]*font-family:\s*"Brush Script MT"/s,
+  );
   assert.match(
     css,
     /\[data-local-conversation-final-assistant\],\s*\[data-response-annotation-conversation\]\s*\{[^}]*background:\s*transparent[^}]*box-shadow:\s*none/s,
@@ -76,7 +91,19 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   assert.match(css, /--heige-native-light-ink:\s*#172033/);
   assert.match(
     css,
-    /\[data-pip-obstacle="thread-summary-panel"\]\s+button,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-fade-truncate,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-token-foreground\s*\{[^}]*color:\s*var\(--heige-native-light-ink\)\s*!important/s,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s*\{[^}]*color:\s*var\(--heige-text\)\s*!important[^}]*background:\s*transparent\s*!important[^}]*border:\s*0\s*!important/s,
+  );
+  assert.match(
+    css,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s*>\s*div\s*>\s*div\.bg-token-dropdown-background\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--heige-surface\) 90%, transparent\)\s*!important[^}]*border:\s*1px solid color-mix\(in srgb, var\(--heige-accent\) 18%, transparent\)\s*!important[^}]*box-shadow:\s*none\s*!important[^}]*backdrop-filter:\s*none\s*!important/s,
+  );
+  assert.match(
+    css,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s+header\.bg-token-dropdown-background\s*\{[^}]*background:\s*transparent\s*!important/s,
+  );
+  assert.match(
+    css,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s+button,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-fade-truncate,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-token-foreground\s*\{[^}]*color:\s*var\(--heige-text\)\s*!important/s,
   );
   assert.match(
     css,
