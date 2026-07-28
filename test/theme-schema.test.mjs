@@ -165,6 +165,20 @@ test("merges optional colors and preserves optional copy", () => {
   );
 });
 
+test("normalizes and validates the optional tagline gradient", () => {
+  assert.deepEqual(
+    validateThemeManifest({
+      ...minimalManifest,
+      copy: { tagline: "Denia", taglineGradient: true },
+    }).copy,
+    { tagline: "Denia", taglineGradient: true },
+  );
+  assert.throws(
+    () => validateThemeManifest({ ...minimalManifest, copy: { taglineGradient: "yes" } }),
+    /copy\.taglineGradient must be a boolean/,
+  );
+});
+
 test("rejects malformed core fields and colors", () => {
   assert.throws(
     () => validateThemeManifest({ ...minimalManifest, schemaVersion: 2 }),

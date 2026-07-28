@@ -117,6 +117,22 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   assert.doesNotMatch(css, /https?:\/\//);
 });
 
+test("supports an opt-in left-to-right accent gradient for the mode label", () => {
+  const css = buildSkinCss({
+    theme: {
+      id: "denia-dark",
+      colors: { accent: "#F08ABB", secondary: "#4D236E", surface: "#130D1B", text: "#FFFFFF" },
+      copy: { tagline: "Denia", taglineGradient: true },
+    },
+    heroDataUrl: "data:image/webp;base64,AAAA",
+  });
+
+  assert.match(
+    css,
+    /content:\s*"Denia"[^}]*linear-gradient\(90deg, var\(--heige-accent\), var\(--heige-secondary\)\)[^}]*-webkit-text-fill-color:\s*transparent/s,
+  );
+});
+
 test("rejects invalid colors instead of emitting arbitrary CSS", () => {
   assert.throws(
     () => buildSkinCss({ theme: { id: "bad", colors: { accent: "red;display:none" } }, heroDataUrl: "data:image/png;base64,AA" }),

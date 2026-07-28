@@ -39,6 +39,13 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
   const modeLabel = typeof theme.copy?.tagline === "string" && theme.copy.tagline.trim()
     ? theme.copy.tagline.trim()
     : null;
+  const modeLabelPaint = theme.copy?.taglineGradient === true
+    ? `color: transparent !important;
+  background-image: linear-gradient(90deg, var(--heige-accent), var(--heige-secondary));
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;`
+    : "color: color-mix(in srgb, var(--heige-secondary) 78%, white) !important;";
 
   return `/* HEIGE_CODEX_SKIN:${id} */
 :root[data-codex-window-type="electron"] {
@@ -183,7 +190,7 @@ ${modeLabel === null ? "" : `
 .app-shell-left-panel button[aria-haspopup="menu"][aria-label*="current mode" i] > span.truncate.font-openai-sans.font-semibold::before {
   content: ${copy(modeLabel)};
   display: inline-block;
-  color: color-mix(in srgb, var(--heige-secondary) 78%, white) !important;
+  ${modeLabelPaint}
   font-family: "Brush Script MT", "Segoe Script", "Comic Sans MS", cursive !important;
   font-size: 21px !important;
   font-style: italic;

@@ -93,7 +93,7 @@ function normalizeCopy(copy) {
     throw new Error("theme copy must be null or an object");
   }
 
-  return Object.fromEntries(
+  const normalized = Object.fromEntries(
     COPY_KEYS.filter((key) => copy[key] !== undefined).map((key) => {
       if (typeof copy[key] !== "string") {
         throw new Error(`copy.${key} must be a string`);
@@ -101,6 +101,13 @@ function normalizeCopy(copy) {
       return [key, copy[key]];
     }),
   );
+  if (copy.taglineGradient !== undefined) {
+    if (typeof copy.taglineGradient !== "boolean") {
+      throw new Error("copy.taglineGradient must be a boolean");
+    }
+    normalized.taglineGradient = copy.taglineGradient;
+  }
+  return normalized;
 }
 
 function normalizePreviewFocus(previewFocus) {

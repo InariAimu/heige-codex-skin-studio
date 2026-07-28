@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "denia-dark",
+  "name": "Denia · Dark",
+  "hero": "hero.webp",
+  "appearance": "dark",
+  "previewFocus": { "x": 68, "y": 30 },
+  "colors": {
+    "accent": "#F08ABB",
+    "secondary": "#4D236E",
+    "surface": "#130D1B",
+    "text": "#FFFFFF"
+  },
+  "copy": {
+    "tagline": "Denia",
+    "taglineGradient": true
+  }
+}

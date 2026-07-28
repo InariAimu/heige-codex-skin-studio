@@ -8,6 +8,17 @@ import { loadTheme } from "../src/theme-schema.mjs";
 
 const themesRoot = fileURLToPath(new URL("../themes", import.meta.url));
 const requiredPresets = new Map([
+  ["denia-dark", {
+    name: "Denia · Dark",
+    previewFocus: { x: 68, y: 30 },
+    thumbnailFocus: { x: 50, y: 50 },
+    thumbnailZoom: 100,
+    appearance: "dark",
+    colors: {
+      surface: "#130D1B",
+      text: "#FFFFFF",
+    },
+  }],
   ["dragonball-nimbus", {
     name: "龙珠 · 筋斗云",
     previewFocus: { x: 72, y: 24 },
