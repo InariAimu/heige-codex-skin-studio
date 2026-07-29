@@ -4,6 +4,7 @@
   "name": "Castorice · Dark",
   "hero": "hero.webp",
   "appearance": "dark",
+  "cardOpacity": 60,
   "previewFocus": { "x": 68, "y": 30 },
   "colors": {
     "accent": "#6D3A8C",
@@ -11,5 +12,8 @@
     "surface": "#17101F",
     "text": "#FFFFFF"
   },
-  "copy": { "tagline": "Castorice  " }
+  "copy": {
+    "tagline": "Castorice Codex",
+    "taglineFont": "gabriola"
+  }
 }

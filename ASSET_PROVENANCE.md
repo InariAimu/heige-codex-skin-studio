@@ -34,6 +34,14 @@
 | `docs/images/wechat-group-qr.png` | 微信交流群二维码 | 项目所有者于 2026-07-18 提供当前个人微信二维码 PNG，并明确要求替换 GitHub 项目介绍图片 | 个人头像、昵称及二维码由项目所有者提供 | 项目所有者确认公开发布 | 保留本条提供记录；二维码失效时及时替换 |
 | `docs/images/wuthering-live.jpg` | Wuthering Waves 主题运行截图 | 仓库标注为运行截图，但原始采集与画面权利记录缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续补充自有截图与来源记录 |
 | `themes/dalao-dianyan/hero.webp` | Dalao Dianyan 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续补充人物及图像权利记录 |
+| `themes/castorice-dark/hero.webp` | Castorice Dark 主题主视觉 | 项目所有者于 2026-07 提供本地原图并要求制作主题；仓库保存镜像裁剪后的 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/cartethyia-light/hero.webp` | Cartethyia Light 主题主视觉 | 项目所有者于 2026-07 提供本地原图并要求制作主题；仓库保存镜像缩放后的 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/cyrene-light/hero.webp` | Cyrene Light 主题主视觉 | 项目所有者于 2026-07 提供本地原图并要求制作主题；仓库保存镜像裁剪后的 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/denia-dark/hero.webp` | Denia Dark 主题主视觉 | 项目所有者于 2026-07 提供本地原图并要求制作主题；仓库保存裁剪后的 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/denia-dark/composer-idle.webp` | Denia composer idle 装饰 | 项目所有者于 2026-07 提供本地素材并要求制作 composer 状态指示器；仓库保存透明 WebP | 画面含第三方游戏界面装饰，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/denia-dark/composer-working.webp` | Denia composer working 装饰 | 项目所有者于 2026-07 提供本地素材并要求制作 composer 状态指示器；仓库保存透明 WebP | 画面含第三方游戏界面装饰，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/denia-dark/composer-fast-idle.webp` | Denia Fast composer standby 装饰 | 项目所有者于 2026-07 提供本地素材并要求制作 Fast 状态指示器；仓库保存透明 WebP | 画面含第三方游戏界面装饰，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
+| `themes/denia-dark/composer-fast-working.webp` | Denia Fast composer working 配色参考 | 项目所有者于 2026-07 提供本地素材并要求用于 Fast 频谱配色参考；仓库保存透明 WebP | 画面含第三方游戏界面装饰，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 当前运行时共用 standby 底图；本图保留为频谱配色参考 |
 | `themes/deepspace-dawn/hero.webp` | Deepspace Dawn 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 | `themes/deepspace-star/hero.webp` | Deepspace Star 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 | `themes/dragonball-nimbus/hero.webp` | 龙珠筋斗云主题主视觉 | 项目所有者于 2026-07-18 提供生成 PNG，并明确要求制作预设后公开发布；仓库保存压缩 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的原创角色素材 |
@@ -45,6 +53,7 @@
 | `themes/miku-488137/polaroid.webp` | Miku 主题拍立得装饰 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 | `themes/naruto-hokage/hero.webp` | Naruto Hokage 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 | `themes/naruto-sasuke/hero.webp` | Naruto Sasuke 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
+| `themes/phoebe-light/hero.webp` | Phoebe Light 主题主视觉 | 项目所有者于 2026-07 提供本地原图并要求制作主题；仓库保存镜像裁剪后的 WebP | 画面含第三方角色形象，项目未取得可独立核验的第三方授权文件 | 项目所有者确认公开发布 | 后续补齐原始作者及再分发授权记录 |
 | `themes/wuthering-echo/hero.webp` | Wuthering Echo 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 | `themes/wuthering-tide/hero.webp` | Wuthering Tide 主题主视觉 | 来源证据缺失，授权未验证 | 未知 | 项目所有者确认公开发布 | 后续可替换为权利记录更完整的素材 |
 

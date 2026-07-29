@@ -15,7 +15,7 @@ import {
 import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";

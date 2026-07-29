@@ -86,6 +86,45 @@ test("applies the skin to the main window only, never the pet overlay", async ()
   assert.match(FakeSession.expressions[0], /data:image\/png;base64/);
 });
 
+test("injects composer indicator assets and the state observer capability", async () => {
+  FakeSession.expressions = [];
+  const { loaded, deps } = await fixture();
+  const idlePath = join(loaded.root, "composer-idle.png");
+  const workingPath = join(loaded.root, "composer-working.png");
+  const fastIdlePath = join(loaded.root, "composer-fast-idle.png");
+  const fastWorkingPath = join(loaded.root, "composer-fast-working.png");
+  await writeFile(idlePath, png(607, 99));
+  await writeFile(workingPath, png(606, 103));
+  await writeFile(fastIdlePath, png(607, 103));
+  await writeFile(fastWorkingPath, png(607, 103));
+  loaded.composerIdlePath = idlePath;
+  loaded.composerWorkingPath = workingPath;
+  loaded.composerFastIdlePath = fastIdlePath;
+  loaded.composerFastWorkingPath = fastWorkingPath;
+  loaded.manifest.composerIndicator = {
+    enabled: true,
+    idleImage: "composer-idle.png",
+    workingImage: "composer-working.png",
+    fastIdleImage: "composer-fast-idle.png",
+    fastWorkingImage: "composer-fast-working.png",
+    animation: "spectrum-pulse",
+    contextWindow: true,
+  };
+
+  await applySkin({ loadedTheme: loaded, port: 9341, deps });
+
+  const expression = FakeSession.expressions[0];
+  assert.match(expression, /"composerIndicator":true/);
+  assert.match(expression, /"composerAnimation":"spectrum-pulse"/);
+  assert.match(expression, /composer-indicator/);
+  assert.match(expression, /fast-idle/);
+  assert.match(expression, /fast-working/);
+  assert.match(expression, /ModelPickerTriggerInlineFastIcon/);
+  assert.match(expression, /heige-spectrum-live-inset/);
+  assert.match(expression, /data:image\/png;base64/);
+  assert.match(expression, /上下文/);
+});
+
 test("keeps waiting when only the pet overlay renderer exists", async () => {
   const { loaded, deps } = await fixture();
   deps.waitForRendererTargets = async () => [

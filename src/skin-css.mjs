@@ -1,4 +1,5 @@
-import { HEX_COLOR } from "./constants.mjs";
+import { COMPOSER_INDICATOR_ANIMATIONS, HEX_COLOR, TAGLINE_GRADIENTS } from "./constants.mjs";
+import { taglineFontFamily } from "./tagline-fonts.mjs";
 
 const DEFAULT_COLORS = {
   accent: "#24c9d7",
@@ -19,7 +20,16 @@ function copy(value, fallback = "") {
 
 const DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 
-export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidDataUrl = null }) {
+export function buildSkinCss({
+  theme,
+  heroDataUrl,
+  logoDataUrl = null,
+  polaroidDataUrl = null,
+  composerIdleDataUrl = null,
+  composerWorkingDataUrl = null,
+  composerFastIdleDataUrl = null,
+  composerFastWorkingDataUrl = null,
+}) {
   if (!DATA_URL.test(heroDataUrl)) {
     throw new Error("hero 必须是本地 PNG、JPEG 或 WebP 数据");
   }
@@ -29,16 +39,63 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
   if (polaroidDataUrl !== null && !DATA_URL.test(polaroidDataUrl)) {
     throw new Error("polaroid 必须是本地 PNG、JPEG 或 WebP 数据");
   }
+  const composerIndicatorConfig = theme.composerIndicator ?? null;
+  if (composerIndicatorConfig !== null) {
+    if (
+      typeof composerIndicatorConfig !== "object"
+      || Array.isArray(composerIndicatorConfig)
+      || typeof composerIndicatorConfig.enabled !== "boolean"
+      || !COMPOSER_INDICATOR_ANIMATIONS.includes(composerIndicatorConfig.animation)
+      || typeof composerIndicatorConfig.contextWindow !== "boolean"
+    ) {
+      throw new Error("composerIndicator 配置或图片无效");
+    }
+  }
+  const composerIndicator = composerIndicatorConfig?.enabled === true
+    ? composerIndicatorConfig
+    : null;
+  if (
+    composerIndicator !== null
+    && (!DATA_URL.test(composerIdleDataUrl ?? "") || !DATA_URL.test(composerWorkingDataUrl ?? ""))
+  ) {
+    throw new Error("composerIndicator 配置或图片无效");
+  }
+  if (composerIndicator === null && (composerIdleDataUrl !== null || composerWorkingDataUrl !== null)) {
+    throw new Error("composerIndicator 图片缺少主题配置");
+  }
+  const hasComposerFastIndicator = composerFastIdleDataUrl !== null || composerFastWorkingDataUrl !== null;
+  if (
+    (composerFastIdleDataUrl === null) !== (composerFastWorkingDataUrl === null)
+    || (composerFastIdleDataUrl !== null && !DATA_URL.test(composerFastIdleDataUrl))
+    || (composerFastWorkingDataUrl !== null && !DATA_URL.test(composerFastWorkingDataUrl))
+  ) {
+    throw new Error("composerIndicator Fast images are invalid");
+  }
+  if (composerIndicator === null && hasComposerFastIndicator) {
+    throw new Error("composerIndicator Fast images require an enabled composer indicator");
+  }
   const colors = {
     accent: color(theme.colors?.accent, DEFAULT_COLORS.accent),
     secondary: color(theme.colors?.secondary, DEFAULT_COLORS.secondary),
     surface: color(theme.colors?.surface, DEFAULT_COLORS.surface),
     text: color(theme.colors?.text, DEFAULT_COLORS.text),
   };
+  const cardOpacity = theme.cardOpacity ?? 90;
+  if (!Number.isInteger(cardOpacity) || cardOpacity < 0 || cardOpacity > 100) {
+    throw new Error("cardOpacity 必须是 0 到 100 的整数");
+  }
   const id = String(theme.id ?? "custom").replace(/[^a-z0-9_-]/gi, "");
   const modeLabel = typeof theme.copy?.tagline === "string" && theme.copy.tagline.trim()
     ? theme.copy.tagline.trim()
     : null;
+  const modeLabelFontFamily = taglineFontFamily(theme.copy?.taglineFont);
+  const taglineGradient = theme.copy?.taglineGradient ?? "accent-secondary";
+  if (!TAGLINE_GRADIENTS.includes(taglineGradient)) {
+    throw new Error("无效 tagline 渐变预设");
+  }
+  const modeLabelGradient = taglineGradient === "secondary-accent"
+    ? "var(--heige-secondary), var(--heige-accent)"
+    : "var(--heige-accent), var(--heige-secondary)";
 
   return `/* HEIGE_CODEX_SKIN:${id} */
 :root[data-codex-window-type="electron"] {
@@ -111,7 +168,7 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
 :root[data-heige-readability="on"] [data-response-annotation-conversation] {
   box-sizing: border-box;
   color: var(--heige-text) !important;
-  background: color-mix(in srgb, var(--heige-surface) 90%, transparent) !important;
+  background: color-mix(in srgb, var(--heige-surface) ${cardOpacity}%, transparent) !important;
   border: 1px solid color-mix(in srgb, var(--heige-accent) 18%, transparent) !important;
   border-radius: 22px;
   padding: 14px 16px 12px;
@@ -152,7 +209,7 @@ export function buildSkinCss({ theme, heroDataUrl, logoDataUrl = null, polaroidD
 }
 
 [data-pip-obstacle="thread-summary-panel"] > div > div.bg-token-dropdown-background {
-  background: color-mix(in srgb, var(--heige-surface) 90%, transparent) !important;
+  background: color-mix(in srgb, var(--heige-surface) ${cardOpacity}%, transparent) !important;
   border: 1px solid color-mix(in srgb, var(--heige-accent) 18%, transparent) !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
@@ -183,8 +240,12 @@ ${modeLabel === null ? "" : `
 .app-shell-left-panel button[aria-haspopup="menu"][aria-label*="current mode" i] > span.truncate.font-openai-sans.font-semibold::before {
   content: ${copy(modeLabel)};
   display: inline-block;
-  color: color-mix(in srgb, var(--heige-secondary) 78%, white) !important;
-  font-family: "Brush Script MT", "Segoe Script", "Comic Sans MS", cursive !important;
+  color: transparent !important;
+  background: linear-gradient(90deg, ${modeLabelGradient});
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-family: ${modeLabelFontFamily} !important;
   font-size: 21px !important;
   font-style: italic;
   font-weight: 700;
@@ -195,6 +256,206 @@ ${modeLabel === null ? "" : `
     0 1px 0 rgba(255,255,255,.34);
   transform: skewX(-4deg);
 }
+`}${composerIndicator === null ? "" : `
+/* 输入框底部主题状态条：由局部 DOM 观察器写入工作态和原生 context window 百分比。 */
+.composer-surface-chrome > [data-heige-role="composer-indicator"] {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 9px;
+  width: clamp(180px, 42%, 360px);
+  height: 42px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  contain: layout paint style;
+}
+
+.composer-surface-chrome > [data-heige-role="composer-indicator"] > [data-heige-role="composer-indicator-image"] {
+  position: absolute;
+  inset: 0 0 3px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  transition: opacity 160ms ease-out;
+}
+
+[data-heige-role="composer-indicator-image"][data-heige-composer-layer="idle"] {
+  background-image: url(${JSON.stringify(composerIdleDataUrl)});
+  opacity: 1;
+}
+
+[data-heige-role="composer-indicator-image"][data-heige-composer-layer="working"] {
+  background-image: url(${JSON.stringify(composerWorkingDataUrl)});
+  opacity: 0;
+  /* contain 后图片最大约 230px 宽：中央只保留人物，横线左右各内裁 20px；
+   * 两个月牙外弧用独立的 15px 对称蒙版补回，避开紧邻月牙的静态频谱。 */
+  -webkit-mask:
+    linear-gradient(#000 0 0) center / min(10%, 17px) 100% no-repeat,
+    linear-gradient(#000 0 0) calc(50% - min(47%, 106px)) 58% / min(8%, 15px) 44% no-repeat,
+    linear-gradient(#000 0 0) calc(50% + min(47%, 106px)) 58% / min(8%, 15px) 44% no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% 42% no-repeat,
+    linear-gradient(#000 0 0) center 58% / min(calc(90% - 40px), 167px) 4% no-repeat;
+  mask:
+    linear-gradient(#000 0 0) center / min(10%, 17px) 100% no-repeat,
+    linear-gradient(#000 0 0) calc(50% - min(47%, 106px)) 58% / min(8%, 15px) 44% no-repeat,
+    linear-gradient(#000 0 0) calc(50% + min(47%, 106px)) 58% / min(8%, 15px) 44% no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% 42% no-repeat,
+    linear-gradient(#000 0 0) center 58% / min(calc(90% - 40px), 167px) 4% no-repeat;
+}
+
+${hasComposerFastIndicator ? `[data-heige-role="composer-indicator-image"][data-heige-composer-layer="fast-idle"] {
+  background-image: url(${JSON.stringify(composerFastIdleDataUrl)});
+  opacity: 0;
+}
+
+[data-heige-role="composer-indicator-image"][data-heige-composer-layer="fast-working"] {
+  background-image: url(${JSON.stringify(composerFastWorkingDataUrl)});
+  opacity: 0;
+}
+` : ""}
+
+[data-heige-role="composer-indicator"][data-heige-task-state="working"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="idle"] {
+  opacity: 0;
+}
+
+[data-heige-role="composer-indicator"][data-heige-task-state="working"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="working"] {
+  opacity: 1;
+}
+
+${hasComposerFastIndicator ? `[data-heige-role="composer-indicator"][data-heige-fast-mode="on"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="idle"],
+[data-heige-role="composer-indicator"][data-heige-fast-mode="on"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="working"] {
+  opacity: 0;
+}
+
+[data-heige-role="composer-indicator"][data-heige-fast-mode="on"][data-heige-task-state="idle"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="fast-idle"],
+[data-heige-role="composer-indicator"][data-heige-fast-mode="on"][data-heige-task-state="working"]
+  > [data-heige-role="composer-indicator-image"][data-heige-composer-layer="fast-working"] {
+  opacity: 1;
+}
+` : ""}
+
+[data-heige-role="composer-spectrum"] {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  left: 50%;
+  width: 65%;
+  height: 17px;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+[data-heige-role="composer-indicator"][data-heige-task-state="working"]
+  > [data-heige-role="composer-spectrum"] {
+  opacity: 1;
+}
+
+[data-heige-role="composer-spectrum-side"] {
+  flex: 0 1 96px;
+  width: 96px;
+  max-width: 48%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+[data-heige-spectrum-side="left"] {
+  flex-direction: row-reverse;
+  position: relative;
+  left: -4px;
+}
+
+[data-heige-spectrum-side="right"] {
+  position: relative;
+  right: -4px;
+}
+
+[data-heige-role="composer-spectrum-bar"] {
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(
+    to top,
+    #F8DDE1 0%,
+    #F4A3B0 25%,
+    #E77B65 50%,
+    #C85D38 75%,
+    rgb(166 71 46 / 20%) 100%
+  ) bottom / 100% 17px no-repeat;
+  box-shadow: 0 0 .5px color-mix(in srgb, #E77B65 42%, transparent);
+  opacity: .9;
+  clip-path: inset(var(--heige-spectrum-low-inset) 0 0 round 2px);
+  ${composerIndicator.animation === "none" ? "clip-path: inset(var(--heige-spectrum-peak-inset) 0 0 round 2px);" : ""}
+}
+
+${hasComposerFastIndicator ? `[data-heige-role="composer-indicator"][data-heige-fast-mode="on"]
+  [data-heige-role="composer-spectrum-bar"] {
+  background: linear-gradient(
+    to top,
+    #E391DF 0%,
+    #C86DD3 25%,
+    #9E6BD3 50%,
+    #7458CA 75%,
+    rgb(72 64 186 / 32%) 100%
+  ) bottom / 100% 17px no-repeat;
+  box-shadow: 0 0 1px color-mix(in srgb, #8A5CDA 58%, transparent);
+}
+` : ""}
+
+${composerIndicator.animation === "spectrum-pulse" ? `[data-heige-role="composer-indicator"][data-heige-task-state="working"]
+  [data-heige-role="composer-spectrum-bar"] {
+  clip-path: inset(var(--heige-spectrum-live-inset) 0 0 round 2px);
+  transition: clip-path 150ms ease-out, opacity 150ms ease-out;
+}
+` : ""}
+
+[data-heige-role="composer-context-track"] {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: calc(54% + 4.5px);
+  width: calc(58% + 8px);
+  max-width: calc(100% - 56px);
+  height: 4px;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--heige-text) 16%, transparent);
+  opacity: ${composerIndicator.contextWindow ? ".92" : "0"};
+}
+
+[data-heige-role="composer-context-fill"] {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--heige-accent), var(--heige-secondary));
+  box-shadow: 0 0 7px color-mix(in srgb, var(--heige-secondary) 70%, transparent);
+  transition: width 180ms ease-out;
+}
+
+[data-heige-role="composer-indicator"][data-heige-context-available="false"]
+  > [data-heige-role="composer-context-track"] {
+  opacity: 0;
+}
+
+${composerIndicator.animation === "spectrum-pulse" ? `@media (prefers-reduced-motion: reduce) {
+  [data-heige-role="composer-spectrum-bar"] {
+    transition: none !important;
+    clip-path: inset(var(--heige-spectrum-mid-inset) 0 0 round 2px);
+  }
+}
+` : ""}
 `}${logoDataUrl === null ? "" : `
 /* 侧栏工作区标题换品牌 Logo，按钮仍可点开模式切换 */
 .app-shell-left-panel button[aria-haspopup="menu"][aria-label*="ChatGPT"] {

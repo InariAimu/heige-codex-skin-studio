@@ -78,7 +78,7 @@ test("public Release accepts the project owner's explicit distribution decision"
       encoding: "utf8",
     },
   );
-  assert.match(stdout, /public release provenance accepted: 39 visual assets/i);
+  assert.match(stdout, /public release provenance accepted: 48 visual assets/i);
 });
 
 test("notice does not pretend a disclaimer grants redistribution rights", async () => {
@@ -111,7 +111,9 @@ test("remote disposition records the read-only snapshot and one package hash mar
   assert.match(text, /建议.*不.*直接修改|本轮不直接修改/s);
 });
 
-test("release hash updater replaces exactly one marker atomically and rejects aliases", async (t) => {
+test("release hash updater replaces exactly one marker atomically and rejects aliases", {
+  skip: process.platform === "win32" && "POSIX file modes and Unix symlinks are not applicable on Windows",
+}, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "heige-release-hash-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const artifact = join(root, "candidate.skill");

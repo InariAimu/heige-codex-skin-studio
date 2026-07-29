@@ -103,7 +103,9 @@ test("serializes concurrent writes without producing partial JSON lines", async 
   assert.equal(lines.every((line) => JSON.parse(line).event === "parallel"), true);
 });
 
-test("write and path failures are contained and never mutate a symlink target", async (t) => {
+test("write and path failures are contained and never mutate a symlink target", {
+  skip: process.platform === "win32" && "POSIX symlink and chmod behavior is not applicable on Windows",
+}, async (t) => {
   const { root, logPath } = await fixture(t);
   const outside = join(root, "outside.log");
   await writeFile(outside, "untouched", { mode: 0o600 });

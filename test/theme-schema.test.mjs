@@ -55,6 +55,7 @@ test("normalizes the minimal theme and supplies color defaults", () => {
     previewFocus: { x: 50, y: 50 },
     thumbnailFocus: { x: 50, y: 50 },
     thumbnailZoom: 100,
+    cardOpacity: 90,
     colors: {
       accent: "#4BC2E0",
       secondary: "#AD7ED5",
@@ -62,6 +63,90 @@ test("normalizes the minimal theme and supplies color defaults", () => {
       text: "#122C60",
     },
     copy: null,
+    composerIndicator: null,
+  });
+});
+
+test("normalizes and validates card opacity", () => {
+  assert.equal(validateThemeManifest({ ...minimalManifest, cardOpacity: 94 }).cardOpacity, 94);
+  for (const cardOpacity of [-1, 101, 90.5, "94"]) {
+    assert.throws(
+      () => validateThemeManifest({ ...minimalManifest, cardOpacity }),
+      /cardOpacity/,
+    );
+  }
+});
+
+test("normalizes and validates the composer indicator", () => {
+  const composerIndicator = {
+    enabled: true,
+    idleImage: "composer-idle.webp",
+    workingImage: "composer-working.webp",
+    fastIdleImage: "composer-fast-idle.webp",
+    fastWorkingImage: "composer-fast-working.webp",
+    animation: "spectrum-pulse",
+    contextWindow: true,
+  };
+  assert.deepEqual(
+    validateThemeManifest({ ...minimalManifest, composerIndicator }).composerIndicator,
+    composerIndicator,
+  );
+  assert.deepEqual(
+    validateThemeManifest({
+      ...minimalManifest,
+      composerIndicator: {
+        idleImage: "idle.png",
+        workingImage: "working.png",
+      },
+    }).composerIndicator,
+    {
+      enabled: true,
+      idleImage: "idle.png",
+      workingImage: "working.png",
+      animation: "none",
+      contextWindow: true,
+    },
+  );
+  for (const composerIndicator of [
+    "indicator",
+    { idleImage: "idle.png" },
+    { idleImage: "idle.png", workingImage: "working.png", animation: "raw-css" },
+    { idleImage: "idle.png", workingImage: "working.png", contextWindow: "true" },
+    { enabled: "true", idleImage: "idle.png", workingImage: "working.png" },
+    { idleImage: "idle.png", workingImage: "working.png", fastIdleImage: "fast-idle.png" },
+    { idleImage: "idle.png", workingImage: "working.png", fastWorkingImage: "fast-working.png" },
+    { idleImage: "../idle.png", workingImage: "working.png" },
+    { idleImage: "idle.png", workingImage: "working.png", css: "display:none" },
+  ]) {
+    assert.throws(
+      () => validateThemeManifest({ ...minimalManifest, composerIndicator }),
+      /composerIndicator/,
+    );
+  }
+});
+
+test("disabled composer indicator does not load its image resources", async () => {
+  await withTheme({
+    ...minimalManifest,
+    composerIndicator: {
+      enabled: false,
+      idleImage: "missing-idle.webp",
+      workingImage: "missing-working.webp",
+      animation: "spectrum-pulse",
+      contextWindow: true,
+    },
+  }, async (root) => {
+    await writeFile(join(root, "hero.png"), png(100, 100));
+    const theme = await loadTheme(root);
+    assert.equal(theme.manifest.composerIndicator.enabled, false);
+    assert.equal(theme.composerIdlePath, null);
+    assert.equal(theme.composerWorkingPath, null);
+    assert.equal(theme.composerFastIdlePath, null);
+    assert.equal(theme.composerFastWorkingPath, null);
+    assert.equal(theme.assetBuffers.composerIdle, null);
+    assert.equal(theme.assetBuffers.composerWorking, null);
+    assert.equal(theme.assetBuffers.composerFastIdle, null);
+    assert.equal(theme.assetBuffers.composerFastWorking, null);
   });
 });
 
@@ -137,7 +222,11 @@ test("normalizes and validates a theme appearance preference", () => {
 });
 
 test("merges optional colors and preserves optional copy", () => {
-  const copy = { headline: "我们今天来构什么？" };
+  const copy = {
+    headline: "我们今天来构什么？",
+    taglineFont: "gabriola",
+    taglineGradient: "secondary-accent",
+  };
   const result = validateThemeManifest({
     ...minimalManifest,
     colors: { accent: "#19c9e5" },
@@ -162,6 +251,22 @@ test("merges optional colors and preserves optional copy", () => {
         copy: { headline: 488137 },
       }),
     /copy\.headline must be a string/,
+  );
+  assert.throws(
+    () =>
+      validateThemeManifest({
+        ...minimalManifest,
+        copy: { taglineFont: "url-font" },
+      }),
+    /copy\.taglineFont must be one of: handwriting, gabriola/,
+  );
+  assert.throws(
+    () =>
+      validateThemeManifest({
+        ...minimalManifest,
+        copy: { taglineGradient: "gold-blue" },
+      }),
+    /copy\.taglineGradient must be one of: accent-secondary, secondary-accent/,
   );
 });
 
@@ -289,7 +394,9 @@ test("rejects a missing or empty hero file", async () => {
   });
 });
 
-test("rejects a hero reached through a symlink outside the theme", async () => {
+test("rejects a hero reached through a symlink outside the theme", {
+  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
+}, async () => {
   const outside = await mkdtemp(join(tmpdir(), "outside-theme-"));
   try {
     await writeFile(join(outside, "hero.png"), Buffer.from([1]));

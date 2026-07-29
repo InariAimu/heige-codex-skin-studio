@@ -117,6 +117,8 @@ export function buildSkinMenuScript({
         surface: colorValue(entry.colors?.surface, "#f5f6fc"),
         text: colorValue(entry.colors?.text, "#17344f"),
       },
+      composerIndicator: entry.composerIndicator === true,
+      composerAnimation: entry.composerAnimation === "none" ? "none" : "spectrum-pulse",
       css: entry.css,
     };
   });
@@ -163,6 +165,7 @@ export function buildSkinMenuScript({
   const generation = [...generationBytes].map((value) => value.toString(16).padStart(2, "0")).join("");
   const trackedListeners = [];
   const trackedTimers = new Set();
+  const trackedObservers = new Set();
   const trackedReaders = new Set();
   const trackedImages = new Map();
   const trackedControllers = new Set();
@@ -225,6 +228,10 @@ export function buildSkinMenuScript({
     }
     for (const id of trackedTimers) clearTimeout(id);
     trackedTimers.clear();
+    for (const observer of trackedObservers) {
+      try { observer.disconnect(); } catch {}
+    }
+    trackedObservers.clear();
     for (const reader of trackedReaders) {
       try { reader.onload = null; reader.onerror = null; reader.onabort = null; reader.abort?.(); } catch {}
     }
@@ -240,9 +247,13 @@ export function buildSkinMenuScript({
     const ownedChromeStyle = document.querySelector(
       '[data-heige-role="theme-center-style"][data-heige-generation="' + generation + '"]',
     );
+    const ownedComposerIndicator = document.querySelector(
+      '[data-heige-role="composer-indicator"][data-heige-generation="' + generation + '"]',
+    );
     if (ownedMenu?.dataset.heigeGeneration === generation) ownedMenu.remove();
     if (ownedStyle?.dataset.heigeGeneration === generation) ownedStyle.remove();
     ownedChromeStyle?.remove();
+    ownedComposerIndicator?.remove();
     if (window.__heigeCodexSkinRuntime === runtime) {
       delete document.documentElement.dataset.heigeCodexSkin;
       delete document.documentElement.dataset.heigeReadability;
@@ -293,6 +304,221 @@ export function buildSkinMenuScript({
   const root = document.createElement("div");
   root.id = data.menuId;
   root.dataset.heigeGeneration = generation;
+
+  let composerIndicatorEnabled = false;
+  let composerSpectrumAnimated = false;
+  let composerIndicator = null;
+  let composerRoot = null;
+  let composerObserver = null;
+  let composerMountObserver = null;
+  let spectrumTimer = null;
+  const spectrumMinimumHeight = 15;
+  const spectrumInitialHeights = [52, 58, 66, 73, 78, 72, 65, 60, 68, 76, 84, 90, 86, 79, 71, 64, 58, 63, 70, 77, 82, 76, 68, 60];
+  let spectrumHeights = [...spectrumInitialHeights];
+
+  const disconnectTrackedObserver = (observer) => {
+    if (observer === null) return;
+    try { observer.disconnect(); } catch {}
+    trackedObservers.delete(observer);
+  };
+
+  const createComposerIndicator = () => {
+    const indicator = document.createElement("div");
+    indicator.dataset.heigeRole = "composer-indicator";
+    indicator.dataset.heigeGeneration = generation;
+    indicator.dataset.heigeTaskState = "idle";
+    indicator.dataset.heigeFastMode = "unknown";
+    indicator.dataset.heigeContextAvailable = "false";
+    indicator.setAttribute("aria-hidden", "true");
+
+    const idle = document.createElement("span");
+    idle.dataset.heigeRole = "composer-indicator-image";
+    idle.dataset.heigeComposerLayer = "idle";
+    const working = document.createElement("span");
+    working.dataset.heigeRole = "composer-indicator-image";
+    working.dataset.heigeComposerLayer = "working";
+    const fastIdle = document.createElement("span");
+    fastIdle.dataset.heigeRole = "composer-indicator-image";
+    fastIdle.dataset.heigeComposerLayer = "fast-idle";
+    const fastWorking = document.createElement("span");
+    fastWorking.dataset.heigeRole = "composer-indicator-image";
+    fastWorking.dataset.heigeComposerLayer = "fast-working";
+    const spectrum = document.createElement("span");
+    spectrum.dataset.heigeRole = "composer-spectrum";
+    for (const side of ["left", "right"]) {
+      const sideElement = document.createElement("span");
+      sideElement.dataset.heigeRole = "composer-spectrum-side";
+      sideElement.dataset.heigeSpectrumSide = side;
+      spectrumHeights.forEach((height, index) => {
+        const bar = document.createElement("i");
+        bar.dataset.heigeRole = "composer-spectrum-bar";
+        bar.style.setProperty("--heige-spectrum-low-inset", (100 - height * .3).toFixed(1) + "%");
+        bar.style.setProperty("--heige-spectrum-peak-inset", (100 - height).toFixed(1) + "%");
+        bar.style.setProperty("--heige-spectrum-mid-inset", (100 - height * .48).toFixed(1) + "%");
+        bar.style.setProperty("--heige-spectrum-live-inset", (100 - height).toFixed(1) + "%");
+        sideElement.append(bar);
+      });
+      spectrum.append(sideElement);
+    }
+    const contextTrack = document.createElement("span");
+    contextTrack.dataset.heigeRole = "composer-context-track";
+    const contextFill = document.createElement("span");
+    contextFill.dataset.heigeRole = "composer-context-fill";
+    contextTrack.append(contextFill);
+    indicator.append(idle, working, fastIdle, fastWorking, spectrum, contextTrack);
+    return indicator;
+  };
+
+  const stopSpectrum = () => {
+    if (spectrumTimer !== null) clearLater(spectrumTimer);
+    spectrumTimer = null;
+  };
+
+  const renderSpectrumFrame = () => {
+    if (!composerSpectrumAnimated || composerIndicator?.dataset.heigeTaskState !== "working") {
+      stopSpectrum();
+      return;
+    }
+    const anchorCount = 13;
+    const anchors = [];
+    anchors.push(spectrumMinimumHeight + Math.random() * (100 - spectrumMinimumHeight));
+    for (let index = 1; index < anchorCount; index += 1) {
+      const delta = (Math.random() - .5) * 80;
+      anchors.push(Math.max(spectrumMinimumHeight, Math.min(100, anchors[index - 1] + delta)));
+    }
+    const lastBar = spectrumHeights.length - 1;
+    const targetHeights = spectrumHeights.map((_, index) => {
+      const anchorPosition = index * (anchorCount - 1) / lastBar;
+      const leftIndex = Math.floor(anchorPosition);
+      const rightIndex = Math.min(anchorCount - 1, leftIndex + 1);
+      const mix = anchorPosition - leftIndex;
+      return anchors[leftIndex] + (anchors[rightIndex] - anchors[leftIndex]) * mix;
+    });
+    const nextHeights = [];
+    targetHeights.forEach((height, index) => {
+      const temporallySmoothed = spectrumHeights[index] * .42 + height * .58;
+      const previous = nextHeights[index - 1];
+      nextHeights.push(index === 0
+        ? temporallySmoothed
+        : Math.max(previous - 20, Math.min(previous + 20, temporallySmoothed)));
+    });
+    spectrumHeights = nextHeights;
+    const sides = composerIndicator.querySelectorAll('[data-heige-role="composer-spectrum-side"]');
+    for (const side of sides) {
+      const bars = side.querySelectorAll('[data-heige-role="composer-spectrum-bar"]');
+      spectrumHeights.forEach((height, index) => {
+        bars[index]?.style.setProperty("--heige-spectrum-live-inset", (100 - height).toFixed(1) + "%");
+      });
+    }
+    spectrumTimer = later(renderSpectrumFrame, 140);
+  };
+
+  const syncSpectrum = (working) => {
+    if (!working || !composerSpectrumAnimated) {
+      stopSpectrum();
+      return;
+    }
+    if (spectrumTimer === null) renderSpectrumFrame();
+  };
+
+  const contextUsageFromComposer = (nextComposerRoot) => {
+    const candidates = nextComposerRoot.querySelectorAll('[role="img"][aria-label*="%"]');
+    for (const candidate of candidates) {
+      const label = candidate.getAttribute("aria-label") ?? "";
+      if (!/(?:上下文|context)/i.test(label)) continue;
+      const match = /(\\d+(?:[.,]\\d+)?)\\s*%/.exec(label);
+      if (match === null) continue;
+      const usage = Number(match[1].replace(",", "."));
+      if (Number.isFinite(usage)) return Math.max(0, Math.min(100, usage));
+    }
+    return null;
+  };
+
+  const fastModeFromComposer = (nextComposerRoot) => {
+    const trigger = nextComposerRoot.querySelector('[data-codex-intelligence-trigger="true"]');
+    if (trigger === null) return "unknown";
+    return trigger.querySelector('[class*="ModelPickerTriggerInlineFastIcon"]') === null ? "off" : "on";
+  };
+
+  const refreshComposerIndicator = () => {
+    if (!composerIndicatorEnabled || composerRoot === null || composerIndicator === null) return;
+    const working = composerRoot.querySelector(
+      'button[aria-label="停止"], button[aria-label="Stop" i]',
+    ) !== null;
+    const nextState = working ? "working" : "idle";
+    if (composerIndicator.dataset.heigeTaskState !== nextState) {
+      composerIndicator.dataset.heigeTaskState = nextState;
+    }
+    const fastMode = fastModeFromComposer(composerRoot);
+    if (composerIndicator.dataset.heigeFastMode !== fastMode) {
+      composerIndicator.dataset.heigeFastMode = fastMode;
+    }
+    syncSpectrum(working);
+
+    const usage = contextUsageFromComposer(composerRoot);
+    const available = usage !== null;
+    composerIndicator.dataset.heigeContextAvailable = String(available);
+    const fill = composerIndicator.querySelector('[data-heige-role="composer-context-fill"]');
+    if (fill instanceof HTMLElement) fill.style.width = available ? usage + "%" : "0%";
+  };
+
+  const mountComposerIndicator = () => {
+    if (!composerIndicatorEnabled || !isCurrent()) return;
+    const nextComposerRoot = document.querySelector('[data-codex-composer-root]');
+    const surface = nextComposerRoot?.querySelector(".composer-surface-chrome") ?? null;
+    if (!(nextComposerRoot instanceof HTMLElement) || !(surface instanceof HTMLElement)) return;
+
+    if (nextComposerRoot !== composerRoot) {
+      disconnectTrackedObserver(composerObserver);
+      composerRoot = nextComposerRoot;
+      composerObserver = new MutationObserver(() => mountComposerIndicator());
+      trackedObservers.add(composerObserver);
+      composerObserver.observe(composerRoot, {
+        attributes: true,
+        attributeFilter: ["aria-label"],
+        childList: true,
+        subtree: true,
+      });
+    }
+
+    if (composerIndicator === null) composerIndicator = createComposerIndicator();
+    if (composerIndicator.parentElement !== surface) surface.append(composerIndicator);
+    refreshComposerIndicator();
+  };
+
+  const addedNodeContainsComposer = (node) => (
+    node instanceof Element
+    && (node.matches('[data-codex-composer-root]') || node.querySelector('[data-codex-composer-root]') !== null)
+  );
+
+  const setComposerIndicatorEnabled = (enabled, animation = "none") => {
+    composerIndicatorEnabled = enabled === true;
+    composerSpectrumAnimated = composerIndicatorEnabled && animation === "spectrum-pulse";
+    if (!composerIndicatorEnabled) {
+      stopSpectrum();
+      disconnectTrackedObserver(composerObserver);
+      disconnectTrackedObserver(composerMountObserver);
+      composerObserver = null;
+      composerMountObserver = null;
+      composerRoot = null;
+      composerIndicator?.remove();
+      composerIndicator = null;
+      return;
+    }
+    if (composerMountObserver === null) {
+      composerMountObserver = new MutationObserver((mutations) => {
+        if (
+          composerRoot?.isConnected !== true
+          || mutations.some((mutation) => [...mutation.addedNodes].some(addedNodeContainsComposer))
+        ) {
+          mountComposerIndicator();
+        }
+      });
+      trackedObservers.add(composerMountObserver);
+      composerMountObserver.observe(document.body, { childList: true, subtree: true });
+    }
+    mountComposerIndicator();
+  };
 
   const button = document.createElement("button");
   button.type = "button";
@@ -647,6 +873,7 @@ export function buildSkinMenuScript({
     if (!theme) return;
     style.textContent = theme.css;
     document.documentElement.dataset.heigeCodexSkin = theme.id;
+    setComposerIndicatorEnabled(theme.composerIndicator, theme.composerAnimation);
     applyCodexAppearance(theme.appearance);
     paint(theme.id);
     paintCurrentTheme(theme.id);
@@ -657,6 +884,7 @@ export function buildSkinMenuScript({
     if (!alive()) return;
     style.textContent = "";
     delete document.documentElement.dataset.heigeCodexSkin;
+    setComposerIndicatorEnabled(false);
     paint(data.nativeSel);
     paintCurrentTheme(data.nativeSel);
     if (persist) writeSelected(data.nativeSel);
@@ -1018,6 +1246,7 @@ export function buildSkinMenuScript({
     currentCustom = theme;
     applyCodexAppearance(theme.appearance ?? appearanceFromColors(theme.colors));
     style.textContent = buildCustomCss(theme.dataUrl, theme.colors);
+    setComposerIndicatorEnabled(false);
     document.documentElement.dataset.heigeCodexSkin = data.customId;
     ensureCustomRow(theme);
     paint(data.customId);
@@ -1993,6 +2222,7 @@ export function buildSkinMenuScript({
             currentCustom = theme;
             ensureCustomRow(theme);
             style.textContent = buildCustomCss(theme.dataUrl, theme.colors);
+            setComposerIndicatorEnabled(false);
             applyCodexAppearance(theme.appearance ?? appearanceFromColors(theme.colors));
             paintCurrentTheme(data.customId);
             showUploadAlert("正在等待后台确认写入启动器…", "success");

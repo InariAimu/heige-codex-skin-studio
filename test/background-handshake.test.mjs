@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 
 import {
   BACKGROUND_HANDSHAKE_FILE,

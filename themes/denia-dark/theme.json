@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "denia-dark",
+  "name": "Denia · Dark",
+  "hero": "hero.webp",
+  "appearance": "dark",
+  "cardOpacity": 60,
+  "previewFocus": { "x": 68, "y": 25 },
+  "colors": {
+    "accent": "#F06BAE",
+    "secondary": "#8B5CF6",
+    "surface": "#130D22",
+    "text": "#FFFFFF"
+  },
+  "copy": {
+    "tagline": "Dasvidenia Codex",
+    "taglineFont": "gabriola"
+  },
+  "composerIndicator": {
+    "enabled": true,
+    "idleImage": "composer-idle.webp",
+    "workingImage": "composer-working.webp",
+    "fastIdleImage": "composer-fast-idle.webp",
+    "fastWorkingImage": "composer-fast-idle.webp",
+    "animation": "spectrum-pulse",
+    "contextWindow": true
+  }
+}

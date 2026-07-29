@@ -8,7 +8,13 @@ test("builds one fast generic skin from a theme and image data URL", () => {
     theme: {
       id: "miku-488137",
       colors: { accent: "#19c9e5", secondary: "#ed6ec1", surface: "#f5f6fc", text: "#122c60" },
-      copy: { brand: "Miku Codex", headline: "一起创造吧", tagline: "Castorice" },
+      copy: {
+        brand: "Miku Codex",
+        headline: "一起创造吧",
+        tagline: "Denia",
+        taglineFont: "gabriola",
+        taglineGradient: "secondary-accent",
+      },
     },
     heroDataUrl: "data:image/webp;base64,AAAA",
   });
@@ -30,7 +36,7 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   );
   assert.match(
     css,
-    /aria-label\*="当前模式"[^}]*::before[^}]*content:\s*"Castorice"[^}]*color-mix\(in srgb, var\(--heige-secondary\) 78%, white\)[^}]*font-family:\s*"Brush Script MT"/s,
+    /aria-label\*="当前模式"[^}]*::before[^}]*content:\s*"Denia"[^}]*color:\s*transparent\s*!important[^}]*linear-gradient\(90deg, var\(--heige-secondary\), var\(--heige-accent\)\)[^}]*background-clip:\s*text[^}]*font-family:\s*Gabriola,\s*"Segoe Script"/s,
   );
   assert.match(
     css,
@@ -121,6 +127,151 @@ test("rejects invalid colors instead of emitting arbitrary CSS", () => {
   assert.throws(
     () => buildSkinCss({ theme: { id: "bad", colors: { accent: "red;display:none" } }, heroDataUrl: "data:image/png;base64,AA" }),
     /颜色/,
+  );
+});
+
+test("uses the default safe tagline font preset and rejects unknown presets", () => {
+  const heroDataUrl = "data:image/png;base64,AA";
+  const css = buildSkinCss({
+    theme: { id: "default-font", copy: { tagline: "Castorice" } },
+    heroDataUrl,
+  });
+  assert.match(css, /font-family:\s*"Brush Script MT",\s*"Segoe Script"/);
+  assert.throws(
+    () => buildSkinCss({
+      theme: { id: "bad-font", copy: { tagline: "Bad", taglineFont: "serif;display:none" } },
+      heroDataUrl,
+    }),
+    /无效 tagline 字体预设/,
+  );
+  assert.throws(
+    () => buildSkinCss({
+      theme: { id: "bad-gradient", copy: { tagline: "Bad", taglineGradient: "raw-css" } },
+      heroDataUrl,
+    }),
+    /无效 tagline 渐变预设/,
+  );
+});
+
+test("builds a safe composer indicator with context progress and spectrum animation", () => {
+  const css = buildSkinCss({
+    theme: {
+      id: "denia-dark",
+      composerIndicator: {
+        enabled: true,
+        idleImage: "composer-idle.webp",
+        workingImage: "composer-working.webp",
+        fastIdleImage: "composer-fast-idle.webp",
+        fastWorkingImage: "composer-fast-working.webp",
+        animation: "spectrum-pulse",
+        contextWindow: true,
+      },
+    },
+    heroDataUrl: "data:image/webp;base64,AAAA",
+    composerIdleDataUrl: "data:image/webp;base64,SUQ=",
+    composerWorkingDataUrl: "data:image/webp;base64,V09SSw==",
+    composerFastIdleDataUrl: "data:image/webp;base64,RkFTVElETEU=",
+    composerFastWorkingDataUrl: "data:image/webp;base64,RkFTVFdPUks=",
+  });
+  assert.match(css, /data-heige-role="composer-indicator"/);
+  assert.match(css, /bottom: 9px/);
+  assert.match(css, /data-heige-composer-layer="idle"/);
+  assert.match(css, /data:image\/webp;base64,SUQ=/);
+  assert.match(css, /data:image\/webp;base64,V09SSw==/);
+  assert.match(css, /data-heige-composer-layer="fast-idle"/);
+  assert.match(css, /data-heige-composer-layer="fast-working"/);
+  assert.match(css, /data-heige-fast-mode="on"/);
+  assert.match(css, /data:image\/webp;base64,RkFTVElETEU=/);
+  assert.match(css, /data:image\/webp;base64,RkFTVFdPUks=/);
+  assert.match(css, /data-heige-fast-mode="on"[^}]*composer-spectrum-bar[^}]*#E391DF 0%[^}]*#C86DD3 25%[^}]*#9E6BD3 50%[^}]*#7458CA 75%[^}]*rgb\(72 64 186 \/ 32%\) 100%/s);
+  assert.match(css, /#8A5CDA 58%/);
+  assert.doesNotMatch(css, /@keyframes heige-spectrum-bar/);
+  assert.match(css, /data-heige-role="composer-spectrum-bar"/);
+  assert.match(css, /data-heige-spectrum-side="left"[^}]*flex-direction: row-reverse/s);
+  assert.doesNotMatch(css, /data-heige-spectrum-side="(?:left|right)"[^}]*translateX/s);
+  assert.match(css, /data-heige-spectrum-side="left"[^}]*left: -4px/s);
+  assert.match(css, /data-heige-spectrum-side="right"[^}]*right: -4px/s);
+  assert.match(css, /width: calc\(58% \+ 8px\)/);
+  assert.match(css, /max-width: calc\(100% - 56px\)/);
+  assert.match(css, /height: 4px/);
+  assert.match(css, /top: calc\(54% \+ 4\.5px\)/);
+  assert.match(css, /center \/ min\(10%, 17px\) 100% no-repeat/);
+  assert.match(css, /calc\(50% - min\(47%, 106px\)\) 58% \/ min\(8%, 15px\) 44% no-repeat/);
+  assert.match(css, /calc\(50% \+ min\(47%, 106px\)\) 58% \/ min\(8%, 15px\) 44% no-repeat/);
+  assert.match(css, /min\(calc\(90% - 40px\), 167px\) 4% no-repeat/);
+  assert.match(css, /width: 65%/);
+  assert.match(css, /height: 17px/);
+  assert.match(css, /top: 5px/);
+  assert.match(css, /flex: 0 1 96px/);
+  assert.match(css, /width: 96px/);
+  assert.match(css, /border-radius: 2px/);
+  assert.match(css, /clip-path: inset\(var\(--heige-spectrum-low-inset\) 0 0 round 2px\)/);
+  assert.match(css, /clip-path: inset\(var\(--heige-spectrum-live-inset\) 0 0 round 2px\)/);
+  assert.match(css, /transition: clip-path 150ms ease-out/);
+  assert.doesNotMatch(css, /@property --heige-wave|sin\(/);
+  assert.doesNotMatch(css, /translateY\(/);
+  assert.match(css, /#F8DDE1 0%,[^}]*#F4A3B0 25%,[^}]*#E77B65 50%,[^}]*#C85D38 75%,[^}]*rgb\(166 71 46 \/ 20%\) 100%[^}]*bottom \/ 100% 17px no-repeat/s);
+  assert.match(css, /gap: 1px/);
+  assert.match(css, /0 0 \.5px color-mix\(in srgb, #E77B65 42%, transparent\)/);
+  assert.doesNotMatch(css, /scaleY\(1\.06\)/);
+  assert.match(css, /data-heige-role="composer-context-fill"/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.doesNotMatch(css, /:has\(/);
+
+  assert.throws(
+    () => buildSkinCss({
+      theme: {
+        id: "bad-indicator",
+        composerIndicator: {
+          enabled: true,
+          idleImage: "idle.webp",
+          workingImage: "working.webp",
+          animation: "url(evil)",
+          contextWindow: true,
+        },
+      },
+      heroDataUrl: "data:image/webp;base64,AAAA",
+      composerIdleDataUrl: "data:image/webp;base64,SUQ=",
+      composerWorkingDataUrl: "data:image/webp;base64,V09SSw==",
+    }),
+    /composerIndicator/,
+  );
+
+  const disabledCss = buildSkinCss({
+    theme: {
+      id: "disabled-indicator",
+      composerIndicator: {
+        enabled: false,
+        idleImage: "idle.webp",
+        workingImage: "working.webp",
+        animation: "spectrum-pulse",
+        contextWindow: true,
+      },
+    },
+    heroDataUrl: "data:image/webp;base64,AAAA",
+  });
+  assert.doesNotMatch(disabledCss, /data-heige-role="composer-indicator"/);
+});
+
+test("uses a theme-specific card opacity for readability and environment cards", () => {
+  const css = buildSkinCss({
+    theme: { id: "denia-dark", cardOpacity: 94 },
+    heroDataUrl: "data:image/webp;base64,AAAA",
+  });
+  assert.match(
+    css,
+    /:root\[data-heige-readability="on"\]\s+\[data-response-annotation-conversation\][\s\S]*?var\(--heige-surface\) 94%, transparent/,
+  );
+  assert.match(
+    css,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s*>\s*div\s*>\s*div\.bg-token-dropdown-background[\s\S]*?var\(--heige-surface\) 94%, transparent/,
+  );
+  assert.throws(
+    () => buildSkinCss({
+      theme: { id: "bad-opacity", cardOpacity: 94.5 },
+      heroDataUrl: "data:image/webp;base64,AAAA",
+    }),
+    /cardOpacity/,
   );
 });
 

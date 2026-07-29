@@ -60,4 +60,63 @@ test("every bundled preset validates and ships a real hero", async () => {
     assert.ok(hero.size > 10_000, `${id}: hero looks empty`);
     assert.ok(hero.size < 1_000_000, `${id}: hero too heavy for the switcher payload`);
   }
+
+  const denia = await loadTheme(join(themesRoot, "denia-dark"));
+  assert.equal(denia.manifest.cardOpacity, 60);
+  assert.deepEqual(denia.manifest.composerIndicator, {
+    enabled: true,
+    idleImage: "composer-idle.webp",
+    workingImage: "composer-working.webp",
+    fastIdleImage: "composer-fast-idle.webp",
+    fastWorkingImage: "composer-fast-idle.webp",
+    animation: "spectrum-pulse",
+    contextWindow: true,
+  });
+  assert.deepEqual(denia.assetMetadata.composerIdle, {
+    mime: "image/webp",
+    width: 607,
+    height: 103,
+  });
+  assert.deepEqual(denia.assetMetadata.composerWorking, {
+    mime: "image/webp",
+    width: 607,
+    height: 103,
+  });
+  assert.deepEqual(denia.assetMetadata.composerFastIdle, {
+    mime: "image/webp",
+    width: 607,
+    height: 103,
+  });
+  assert.deepEqual(denia.assetMetadata.composerFastWorking, {
+    mime: "image/webp",
+    width: 607,
+    height: 103,
+  });
+
+  const phoebe = await loadTheme(join(themesRoot, "phoebe-light"));
+  assert.equal(phoebe.manifest.appearance, "light");
+  assert.equal(phoebe.manifest.colors.accent, "#D6A54A");
+  assert.equal(phoebe.manifest.colors.secondary, "#4E86B8");
+  assert.equal(phoebe.manifest.composerIndicator, null);
+  assert.deepEqual(phoebe.assetMetadata.hero, {
+    mime: "image/webp",
+    width: 1600,
+    height: 900,
+  });
+
+  const cartethyia = await loadTheme(join(themesRoot, "cartethyia-light"));
+  assert.equal(cartethyia.manifest.appearance, "light");
+  assert.equal(cartethyia.manifest.colors.accent, "#65BFE8");
+  assert.equal(cartethyia.manifest.colors.secondary, "#D7AD55");
+  assert.deepEqual(cartethyia.manifest.copy, {
+    tagline: "Cartethyia Codex",
+    taglineFont: "gabriola",
+    taglineGradient: "secondary-accent",
+  });
+  assert.equal(cartethyia.manifest.composerIndicator, null);
+  assert.deepEqual(cartethyia.assetMetadata.hero, {
+    mime: "image/webp",
+    width: 1600,
+    height: 900,
+  });
 });

@@ -17,7 +17,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import test from "node:test";
+import nodeTest from "node:test";
+
+import { posixTest as test } from "./helpers/platform-test.mjs";
 
 import {
   acquireOperationLock,
@@ -641,7 +643,7 @@ function fakeWindowsSecurity(events = []) {
   };
 }
 
-test("Windows operation lease publishes atomically and releases its exact private owner", async (t) => {
+nodeTest("Windows operation lease publishes atomically and releases its exact private owner", async (t) => {
   const { root } = await fixture(t);
   const stateRoot = join(root, "not-created");
   const lockPath = join(stateRoot, "operation.lock");
@@ -661,7 +663,7 @@ test("Windows operation lease publishes atomically and releases its exact privat
   assert.equal(securityEvents.some(([action]) => action === "verify-file"), true);
 });
 
-test("Windows operation lease safely migrates a current-user-owned legacy state root ACL", async (t) => {
+nodeTest("Windows operation lease safely migrates a current-user-owned legacy state root ACL", async (t) => {
   const { root } = await fixture(t);
   const stateRoot = join(root, "legacy-windows-state");
   const lockPath = join(stateRoot, "operation.lock");
@@ -681,7 +683,7 @@ test("Windows operation lease safely migrates a current-user-owned legacy state 
   assert.equal(await lease.assertOwned(), true);
 });
 
-test("Windows operation lease has one concurrent winner and recovers a proven-dead owner", async (t) => {
+nodeTest("Windows operation lease has one concurrent winner and recovers a proven-dead owner", async (t) => {
   const { root } = await fixture(t);
   const stateRoot = join(root, "windows-state");
   const lockPath = join(stateRoot, "operation.lock");
@@ -714,7 +716,7 @@ test("Windows operation lease has one concurrent winner and recovers a proven-de
   assert.deepEqual(artifacts, []);
 });
 
-test("Windows cleanup preserves a live producer's delayed released artifact during successor acquire", async (t) => {
+nodeTest("Windows cleanup preserves a live producer's delayed released artifact during successor acquire", async (t) => {
   const { root } = await fixture(t);
   const stateRoot = join(root, "windows-release-race");
   const lockPath = join(stateRoot, "operation.lock");

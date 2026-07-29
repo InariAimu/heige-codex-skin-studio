@@ -252,7 +252,9 @@ test("a publish failure restores an existing theme byte for byte", async () => {
   assert.deepEqual(await readFile(join(original.path, "hero.png")), beforeHero);
 });
 
-test("theme publication refuses a symlink collision without touching its target", async () => {
+test("theme publication refuses a symlink collision without touching its target", {
+  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
+}, async () => {
   const root = await temporaryRoot("heige-theme-symlink-");
   const image = join(root, "source.png");
   await writeFile(image, png(640, 360, 32));
@@ -276,7 +278,9 @@ test("theme publication refuses a symlink collision without touching its target"
   assert.equal(await readFile(join(outside, "sentinel"), "utf8"), "untouched\n");
 });
 
-test("theme publication rejects a symlinked store ancestor before creating files", async (t) => {
+test("theme publication rejects a symlinked store ancestor before creating files", {
+  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
+}, async (t) => {
   const root = await temporaryRoot("heige-theme-store-ancestor-");
   t.after(() => rm(root, { recursive: true, force: true }));
   const image = join(root, "source.png");

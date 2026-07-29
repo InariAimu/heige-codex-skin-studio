@@ -364,7 +364,9 @@ test("rejects unknown commands and missing options", async () => {
   await assert.rejects(() => runCli(["launch"], deps()), /未知命令/);
 });
 
-test("running through a bin symlink still executes instead of silently no-op", async () => {
+test("running through a bin symlink still executes instead of silently no-op", {
+  skip: process.platform === "win32" && "Unix executable symlinks are not applicable on Windows",
+}, async () => {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const { mkdtemp, symlink } = await import("node:fs/promises");

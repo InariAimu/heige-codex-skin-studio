@@ -7,3 +7,5 @@ output/*
 !output/heige-codex-skin-studio.skill
 .superpowers/
 reports/
+assets/theme raw/
+tmp/

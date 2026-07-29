@@ -24,7 +24,11 @@
 
 - `themes/castorice-dark/`
 - `themes/cyrene-light/`
+- `themes/denia-dark/`
 - `src/skin-css.mjs`
+- `src/skin-menu.mjs`
+- `src/theme-schema.mjs`
+- `src/injector.mjs`
 - `test/skin-css.test.mjs`
 
 如果使用 Git 迁移，必须先提交并推送当前改动。单纯在另一台电脑重新克隆远程仓库，不会带上尚未提交的主题或 CSS。也可以直接压缩当前工作目录再复制。
@@ -104,7 +108,11 @@ $studioRoot = Join-Path $env:USERPROFILE '.codex\heige-codex-skin-studio'
 - 环境信息圆角卡片使用主题表面色 90% 与强调色 18% 边框。
 - 环境信息外层定位容器保持透明。
 - 阅读增强继续使用主题表面色 90%。
-- `castorice-dark` 通过 `copy.tagline` 把左上角模式文字显示为亮紫色手写体 `Castorice`。
+- `castorice-dark` 通过 `copy.tagline` 显示 `Castorice`，并通过 `copy.taglineFont: "gabriola"` 使用 Gabriola 字体预设。
+- `denia-dark` 通过 `copy.tagline` 显示 `Denia`，通过相同的 `gabriola` 预设使用 Gabriola；文字由主题粉色强调色渐变到紫色辅助色。
+- `copy.taglineFont` 只接受框架内置的安全预设；当前支持 `handwriting`（默认）和 `gabriola`。目标电脑缺少 Gabriola 时会依次回退到 Segoe Script、Brush Script MT 和通用手写字体。
+- `denia-dark` 在输入框底部显示透明 idle/working 状态条；`theme.json` 的 `composerIndicator.enabled` 可显式开关显示。存在原生“停止/Stop”按钮时切换为 working，并使用左右严格对称的 CSS 频谱柱动画；原生 context window 百分比显示在图片中央的短进度条中。
+- 状态条的充能槽读取 Codex 原生“上下文用量：N%”，使用输入框局部 `MutationObserver` 更新，不轮询、不聚焦窗口。
 
 这些属于仓库代码和主题清单，不依赖旧电脑的 AppData 状态。
 
@@ -264,9 +272,9 @@ New-Item -ItemType Directory -Path $stateRoot | Out-Null
 至少检查以下项目：
 
 1. `apply.ps1` 输出调试端口 `9341` 已就绪或可直接注入。
-2. 主题中心能看到 `castorice-dark` 和 `cyrene-light`。
+2. 主题中心能看到 `castorice-dark`、`cyrene-light` 和 `denia-dark`。
 3. `castorice-dark` 背景为镜像裁剪后的 1600×900 图。
-4. 左上角显示亮紫色手写体 `Castorice`，下拉箭头仍可点击。
+4. 左上角以 Gabriola 字体显示 `Castorice`，下拉箭头仍可点击。
 5. 左侧栏透明，背景渐变连续。
 6. 环境信息圆角卡片使用主题半透明表面，而不是给外层矩形容器上色。
 7. 阅读增强开关正常。

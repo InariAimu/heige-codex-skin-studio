@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 
 import {
   coordinateMacosInstall,

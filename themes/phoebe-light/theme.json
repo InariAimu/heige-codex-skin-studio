@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "phoebe-light",
+  "name": "Phoebe · Light",
+  "hero": "hero.webp",
+  "appearance": "light",
+  "previewFocus": { "x": 65, "y": 34 },
+  "thumbnailFocus": { "x": 65, "y": 29 },
+  "thumbnailZoom": 160,
+  "colors": {
+    "accent": "#D6A54A",
+    "secondary": "#4E86B8",
+    "surface": "#FFF9ED",
+    "text": "#4A4138"
+  }
+}

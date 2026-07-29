@@ -16,7 +16,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 

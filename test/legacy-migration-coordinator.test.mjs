@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 
 import { DEFAULT_THEME_ID } from "../src/constants.mjs";
 import {

@@ -5,7 +5,7 @@ import * as fsPromises from "node:fs/promises";
 import { mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 import { promisify } from "node:util";
 
 import {

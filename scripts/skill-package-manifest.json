@@ -182,6 +182,12 @@
       "exclude": []
     },
     {
+      "source": "src/tagline-fonts.mjs",
+      "destination": "payload/src/tagline-fonts.mjs",
+      "recursive": false,
+      "exclude": []
+    },
+    {
       "source": "src/target-classifier.mjs",
       "destination": "payload/src/target-classifier.mjs",
       "recursive": false,

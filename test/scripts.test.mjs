@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { chmod, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 

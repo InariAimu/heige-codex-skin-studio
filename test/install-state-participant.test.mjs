@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 
 import { DEFAULT_THEME_ID, NATIVE_THEME_ID } from "../src/constants.mjs";
 import { acquireOperationLock } from "../src/operation-lock.mjs";

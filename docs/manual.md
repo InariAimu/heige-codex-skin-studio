@@ -137,6 +137,7 @@ Skill 会优先调用 Codex 当前可用的图片生成能力产出主图，然�
   "name": "My Skin",
   "hero": "hero.webp",
   "appearance": "dark",
+  "cardOpacity": 90,
   "previewFocus": { "x": 50, "y": 24 },
   "thumbnailFocus": { "x": 50, "y": 50 },
   "thumbnailZoom": 100,
@@ -148,12 +149,22 @@ Skill 会优先调用 Codex 当前可用的图片生成能力产出主图，然�
   },
   "copy": {
     "brand": "My Codex",
-    "headline": "今天构建什么？"
+    "headline": "今天构建什么？",
+    "tagline": "My Codex",
+    "taglineFont": "gabriola",
+    "taglineGradient": "secondary-accent"
+  },
+  "composerIndicator": {
+    "enabled": true,
+    "idleImage": "composer-idle.webp",
+    "workingImage": "composer-working.webp",
+    "animation": "spectrum-pulse",
+    "contextWindow": true
   }
 }
 ```
 
-只有 `schemaVersion`、`id`、`name` 和 `hero` 必填。图片必须位于主题目录内，颜色、文案、`appearance`、`previewFocus`、`thumbnailFocus` 和 `thumbnailZoom` 都可省略；`appearance` 可设为 `light`、`dark` 或 `system`。`previewFocus` 的 `x`、`y` 使用 0 到 100 的整数，只控制主题中心大横幅。`thumbnailFocus` 使用相同坐标范围，控制主题小卡片和顶部圆形入口。`thumbnailZoom` 使用 100 到 400 的整数，只放大这两种小缩略图，默认 100。三项都不改变 Codex 全屏背景构图。
+只有 `schemaVersion`、`id`、`name` 和 `hero` 必填。图片必须位于主题目录内，颜色、文案、`appearance`、`previewFocus`、`thumbnailFocus`、`thumbnailZoom` 和 `cardOpacity` 都可省略；`appearance` 可设为 `light`、`dark` 或 `system`。`cardOpacity` 使用 0 到 100 的整数，默认 90，只控制阅读增强卡片和右侧环境信息卡片的主题表面不透明度。`copy.taglineFont` 使用框架内置的安全字体预设，当前支持默认的 `handwriting` 和 `gabriola`；目标电脑缺少首选字体时会使用预设中的回退字体。`copy.taglineGradient` 可设为默认的 `accent-secondary`，或用 `secondary-accent` 反转渐变方向。`composerIndicator` 可在输入框底部显示 idle/working 两张透明图片；`enabled` 显式控制显示与关闭（默认 `true`），`animation` 当前接受 `none` 或 `spectrum-pulse`，不接受任意 CSS。`spectrum-pulse` 只驱动左右中心对称的频谱柱，不再缩放整张图片；`contextWindow: true` 会把 Codex 原生“上下文用量”百分比映射到图片中央的短状态条。`previewFocus` 的 `x`、`y` 使用 0 到 100 的整数，只控制主题中心大横幅。`thumbnailFocus` 使用相同坐标范围，控制主题小卡片和顶部圆形入口。`thumbnailZoom` 使用 100 到 400 的整数，只放大这两种小缩略图，默认 100。三项都不改变 Codex 全屏背景构图。
 
 ## 命令行
 
@@ -230,5 +241,7 @@ node src/cli.mjs doctor
 npm test
 npm run doctor
 ```
+
+在 Windows 运行 `npm test` 时，macOS/POSIX 专属套件会以 `SKIP` 登记，不执行 `chmod`、Unix 符号链接、zsh 或 launchd 行为；Linux 与 macOS 的现有测试门禁保持不变。Windows 生命周期验证继续使用 `test/windows/run-tests.ps1`。
 
 改动 `README.md` 或 `llms.txt` 后，跑 `node scripts/sync-llms.mjs` 重新生成 `llms-full.txt`，否则文档门禁测试会失败。新增图片素材必须在 `ASSET_PROVENANCE.md` 登记来源，`npm test` 里的 provenance 检查会逐文件核对。

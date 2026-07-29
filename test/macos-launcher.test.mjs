@@ -5,7 +5,7 @@ import { access, chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, syml
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import test from "node:test";
+import { posixTest as test } from "./helpers/platform-test.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {

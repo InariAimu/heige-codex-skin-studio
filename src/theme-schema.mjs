@@ -9,7 +9,11 @@ import {
   win32,
 } from "node:path";
 
-import { THEME_SCHEMA_VERSION } from "./constants.mjs";
+import {
+  COMPOSER_INDICATOR_ANIMATIONS,
+  TAGLINE_GRADIENTS,
+  THEME_SCHEMA_VERSION,
+} from "./constants.mjs";
 import { validateImageMetadata } from "./image-metadata.mjs";
 import {
   parseBoundedJson,
@@ -17,9 +21,10 @@ import {
   RESOURCE_LIMITS,
   sumWithinLimit,
 } from "./resource-limits.mjs";
+import { isTaglineFontPreset, TAGLINE_FONT_PRESETS } from "./tagline-fonts.mjs";
 
 const COLOR_KEYS = ["accent", "secondary", "surface", "text"];
-const COPY_KEYS = ["brand", "headline", "tagline"];
+const COPY_KEYS = ["brand", "headline", "tagline", "taglineFont", "taglineGradient"];
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const IMAGE_MIME = new Map([
   [".png", "image/png"],
@@ -98,9 +103,81 @@ function normalizeCopy(copy) {
       if (typeof copy[key] !== "string") {
         throw new Error(`copy.${key} must be a string`);
       }
+      if (key === "taglineFont" && !isTaglineFontPreset(copy[key])) {
+        throw new Error(`copy.taglineFont must be one of: ${Object.keys(TAGLINE_FONT_PRESETS).join(", ")}`);
+      }
+      if (key === "taglineGradient" && !TAGLINE_GRADIENTS.includes(copy[key])) {
+        throw new Error(`copy.taglineGradient must be one of: ${TAGLINE_GRADIENTS.join(", ")}`);
+      }
       return [key, copy[key]];
     }),
   );
+}
+
+function normalizeComposerIndicator(composerIndicator) {
+  if (composerIndicator == null) return null;
+  if (!isRecord(composerIndicator)) {
+    throw new Error("theme composerIndicator must be null or an object");
+  }
+  const keys = Object.keys(composerIndicator).sort();
+  const allowed = [
+    "animation",
+    "contextWindow",
+    "enabled",
+    "fastIdleImage",
+    "fastWorkingImage",
+    "idleImage",
+    "workingImage",
+  ];
+  if (keys.some((key) => !allowed.includes(key))) {
+    throw new Error("theme composerIndicator contains unknown fields");
+  }
+  if (!Object.hasOwn(composerIndicator, "idleImage") || !Object.hasOwn(composerIndicator, "workingImage")) {
+    throw new Error("theme composerIndicator requires idleImage and workingImage");
+  }
+  const hasFastIdle = Object.hasOwn(composerIndicator, "fastIdleImage");
+  const hasFastWorking = Object.hasOwn(composerIndicator, "fastWorkingImage");
+  if (hasFastIdle !== hasFastWorking) {
+    throw new Error("theme composerIndicator requires fastIdleImage and fastWorkingImage together");
+  }
+  const animation = composerIndicator.animation ?? "none";
+  if (!COMPOSER_INDICATOR_ANIMATIONS.includes(animation)) {
+    throw new Error(`theme composerIndicator animation must be one of: ${COMPOSER_INDICATOR_ANIMATIONS.join(", ")}`);
+  }
+  const contextWindow = composerIndicator.contextWindow ?? true;
+  if (typeof contextWindow !== "boolean") {
+    throw new Error("theme composerIndicator contextWindow must be a boolean");
+  }
+  const enabled = composerIndicator.enabled ?? true;
+  if (typeof enabled !== "boolean") {
+    throw new Error("theme composerIndicator enabled must be a boolean");
+  }
+  const normalized = {
+    enabled,
+    idleImage: normalizeAssetPath(composerIndicator.idleImage, "composerIndicator.idleImage"),
+    workingImage: normalizeAssetPath(composerIndicator.workingImage, "composerIndicator.workingImage"),
+    animation,
+    contextWindow,
+  };
+  if (hasFastIdle) {
+    normalized.fastIdleImage = normalizeAssetPath(
+      composerIndicator.fastIdleImage,
+      "composerIndicator.fastIdleImage",
+    );
+    normalized.fastWorkingImage = normalizeAssetPath(
+      composerIndicator.fastWorkingImage,
+      "composerIndicator.fastWorkingImage",
+    );
+  }
+  return normalized;
+}
+
+function normalizeCardOpacity(cardOpacity) {
+  const value = cardOpacity ?? 90;
+  if (!Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error("theme cardOpacity must be an integer from 0 through 100");
+  }
+  return value;
 }
 
 function normalizePreviewFocus(previewFocus) {
@@ -182,8 +259,10 @@ export function validateThemeManifest(input) {
     previewFocus: normalizePreviewFocus(input.previewFocus),
     thumbnailFocus: normalizeThumbnailFocus(input.thumbnailFocus),
     thumbnailZoom: normalizeThumbnailZoom(input.thumbnailZoom),
+    cardOpacity: normalizeCardOpacity(input.cardOpacity),
     colors: normalizeColors(input.colors),
     copy: normalizeCopy(input.copy),
+    composerIndicator: normalizeComposerIndicator(input.composerIndicator),
   };
 }
 
@@ -242,8 +321,29 @@ export async function loadTheme(themeDir) {
   const hero = await resolveAsset(root, realRoot, manifest.hero, "hero");
   const logo = manifest.logo ? await resolveAsset(root, realRoot, manifest.logo, "logo") : null;
   const polaroid = manifest.polaroid ? await resolveAsset(root, realRoot, manifest.polaroid, "polaroid") : null;
+  const composerIdle = manifest.composerIndicator?.enabled
+    ? await resolveAsset(root, realRoot, manifest.composerIndicator.idleImage, "composerIndicator.idleImage")
+    : null;
+  const composerWorking = manifest.composerIndicator?.enabled
+    ? await resolveAsset(root, realRoot, manifest.composerIndicator.workingImage, "composerIndicator.workingImage")
+    : null;
+  const composerFastIdle = manifest.composerIndicator?.enabled && manifest.composerIndicator.fastIdleImage
+    ? await resolveAsset(root, realRoot, manifest.composerIndicator.fastIdleImage, "composerIndicator.fastIdleImage")
+    : null;
+  const composerFastWorking = manifest.composerIndicator?.enabled && manifest.composerIndicator.fastWorkingImage
+    ? await resolveAsset(root, realRoot, manifest.composerIndicator.fastWorkingImage, "composerIndicator.fastWorkingImage")
+    : null;
   const resourceBytes = sumWithinLimit(
-    [manifestBytes.byteLength, hero.bytes, logo?.bytes ?? 0, polaroid?.bytes ?? 0],
+    [
+      manifestBytes.byteLength,
+      hero.bytes,
+      logo?.bytes ?? 0,
+      polaroid?.bytes ?? 0,
+      composerIdle?.bytes ?? 0,
+      composerWorking?.bytes ?? 0,
+      composerFastIdle?.bytes ?? 0,
+      composerFastWorking?.bytes ?? 0,
+    ],
     RESOURCE_LIMITS.themeBytes,
     "theme",
   );
@@ -253,17 +353,29 @@ export async function loadTheme(themeDir) {
     heroPath: hero.path,
     logoPath: logo?.path ?? null,
     polaroidPath: polaroid?.path ?? null,
+    composerIdlePath: composerIdle?.path ?? null,
+    composerWorkingPath: composerWorking?.path ?? null,
+    composerFastIdlePath: composerFastIdle?.path ?? null,
+    composerFastWorkingPath: composerFastWorking?.path ?? null,
     manifestBytes: manifestBytes.byteLength,
     resourceBytes,
     assetMetadata: {
       hero: hero.metadata,
       logo: logo?.metadata ?? null,
       polaroid: polaroid?.metadata ?? null,
+      composerIdle: composerIdle?.metadata ?? null,
+      composerWorking: composerWorking?.metadata ?? null,
+      composerFastIdle: composerFastIdle?.metadata ?? null,
+      composerFastWorking: composerFastWorking?.metadata ?? null,
     },
     assetBuffers: {
       hero: hero.buffer,
       logo: logo?.buffer ?? null,
       polaroid: polaroid?.buffer ?? null,
+      composerIdle: composerIdle?.buffer ?? null,
+      composerWorking: composerWorking?.buffer ?? null,
+      composerFastIdle: composerFastIdle?.buffer ?? null,
+      composerFastWorking: composerFastWorking?.buffer ?? null,
     },
     root,
   };

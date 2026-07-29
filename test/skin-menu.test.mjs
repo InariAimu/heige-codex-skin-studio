@@ -46,6 +46,49 @@ test("embeds validated theme colors without adding a duplicate preview field", (
   assert.doesNotMatch(script, /"preview":/);
 });
 
+test("ships a local composer observer for working state and native context usage", () => {
+  const script = buildSkinMenuScript({
+    ...base,
+    activeId: "denia-dark",
+    entries: [{
+      id: "denia-dark",
+      name: "Denia",
+      accent: "#f06bae",
+      composerIndicator: true,
+      css: "#root{}",
+    }],
+  });
+  assert.match(script, /"composerIndicator":true/);
+  assert.match(script, /data-codex-composer-root/);
+  assert.match(script, /data-codex-intelligence-trigger/);
+  assert.match(script, /ModelPickerTriggerInlineFastIcon/);
+  assert.match(script, /heigeFastMode/);
+  assert.match(script, /fast-idle/);
+  assert.match(script, /fast-working/);
+  assert.match(script, /syncSpectrum\(working\)/);
+  assert.doesNotMatch(script, /syncSpectrum\(working && fastMode/);
+  assert.match(script, /aria-label=\\?"停止/);
+  assert.match(script, /aria-label=\\?"Stop/);
+  assert.match(script, /上下文\|context/);
+  assert.match(script, /MutationObserver/);
+  assert.match(script, /observer\.disconnect/);
+  assert.match(script, /composer-spectrum-side/);
+  assert.match(script, /spectrumInitialHeights = \[(?:\d+, ){23}\d+\]/);
+  assert.match(script, /spectrumMinimumHeight = 15/);
+  assert.match(script, /Math\.max\(spectrumMinimumHeight, Math\.min\(100/);
+  assert.match(script, /anchorCount = 13/);
+  assert.match(script, /Math\.random\(\) - \.5\) \* 80/);
+  assert.match(script, /temporallySmoothed/);
+  assert.match(script, /previous - 20/);
+  assert.match(script, /later\(renderSpectrumFrame, 140\)/);
+  assert.match(script, /--heige-spectrum-low-inset/);
+  assert.match(script, /--heige-spectrum-peak-inset/);
+  assert.match(script, /--heige-spectrum-mid-inset/);
+  assert.match(script, /--heige-spectrum-live-inset/);
+  assert.match(script, /for \(const side of \["left", "right"\]\)/);
+  assert.doesNotMatch(script, /setInterval\(/);
+});
+
 test("ships the responsive Aurora Gallery dialog without animation", () => {
   assert.match(THEME_CENTER_STYLE, /data-heige-role="theme-center"/);
   assert.match(THEME_CENTER_STYLE, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);

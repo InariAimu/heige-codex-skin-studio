@@ -157,18 +157,66 @@ async function readThemeResources(loadedTheme) {
   const hero = await readThemeAsset(loadedTheme.heroPath, "hero", loadedTheme.assetBuffers?.hero);
   const logo = await readThemeAsset(loadedTheme.logoPath, "logo", loadedTheme.assetBuffers?.logo);
   const polaroid = await readThemeAsset(loadedTheme.polaroidPath, "polaroid", loadedTheme.assetBuffers?.polaroid);
+  const composerIdle = await readThemeAsset(
+    loadedTheme.composerIdlePath,
+    "composerIndicator.idleImage",
+    loadedTheme.assetBuffers?.composerIdle,
+  );
+  const composerWorking = await readThemeAsset(
+    loadedTheme.composerWorkingPath,
+    "composerIndicator.workingImage",
+    loadedTheme.assetBuffers?.composerWorking,
+  );
+  const composerFastIdle = await readThemeAsset(
+    loadedTheme.composerFastIdlePath,
+    "composerIndicator.fastIdleImage",
+    loadedTheme.assetBuffers?.composerFastIdle,
+  );
+  const composerFastWorking = await readThemeAsset(
+    loadedTheme.composerFastWorkingPath,
+    "composerIndicator.fastWorkingImage",
+    loadedTheme.assetBuffers?.composerFastWorking,
+  );
   const manifestBytes = loadedTheme.manifestBytes
     ?? Buffer.byteLength(JSON.stringify(loadedTheme.manifest), "utf8");
   const resourceBytes = sumWithinLimit(
-    [manifestBytes, hero.bytes.byteLength, logo?.bytes.byteLength ?? 0, polaroid?.bytes.byteLength ?? 0],
+    [
+      manifestBytes,
+      hero.bytes.byteLength,
+      logo?.bytes.byteLength ?? 0,
+      polaroid?.bytes.byteLength ?? 0,
+      composerIdle?.bytes.byteLength ?? 0,
+      composerWorking?.bytes.byteLength ?? 0,
+      composerFastIdle?.bytes.byteLength ?? 0,
+      composerFastWorking?.bytes.byteLength ?? 0,
+    ],
     RESOURCE_LIMITS.themeBytes,
     `theme ${loadedTheme.manifest.id}`,
   );
-  return { loadedTheme, hero, logo, polaroid, resourceBytes };
+  return {
+    loadedTheme,
+    hero,
+    logo,
+    polaroid,
+    composerIdle,
+    composerWorking,
+    composerFastIdle,
+    composerFastWorking,
+    resourceBytes,
+  };
 }
 
 function themeEntry(resources) {
-  const { loadedTheme, hero, logo, polaroid } = resources;
+  const {
+    loadedTheme,
+    hero,
+    logo,
+    polaroid,
+    composerIdle,
+    composerWorking,
+    composerFastIdle,
+    composerFastWorking,
+  } = resources;
   return {
     id: loadedTheme.manifest.id,
     name: loadedTheme.manifest.name,
@@ -179,11 +227,17 @@ function themeEntry(resources) {
     thumbnailFocus: { ...loadedTheme.manifest.thumbnailFocus },
     thumbnailZoom: loadedTheme.manifest.thumbnailZoom,
     colors: { ...loadedTheme.manifest.colors },
+    composerIndicator: loadedTheme.manifest.composerIndicator?.enabled === true,
+    composerAnimation: loadedTheme.manifest.composerIndicator?.animation ?? "none",
     css: buildSkinCss({
       theme: loadedTheme.manifest,
       heroDataUrl: dataUrl(hero),
       logoDataUrl: dataUrl(logo),
       polaroidDataUrl: dataUrl(polaroid),
+      composerIdleDataUrl: dataUrl(composerIdle),
+      composerWorkingDataUrl: dataUrl(composerWorking),
+      composerFastIdleDataUrl: dataUrl(composerFastIdle),
+      composerFastWorkingDataUrl: dataUrl(composerFastWorking),
     }),
   };
 }
