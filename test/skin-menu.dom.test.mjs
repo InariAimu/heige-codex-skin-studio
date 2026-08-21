@@ -177,6 +177,44 @@ function contrastRatio(left, right) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
+test("26.818 mounts the Denia indicator and marks the real thread summary surface", async (t) => {
+  const page = await menuWindow({
+    activeId: "denia-dark",
+    entries: [{
+      id: "denia-dark",
+      name: "Denia",
+      accent: "#f06bae",
+      composerIndicator: true,
+      composerAnimation: "spectrum-pulse",
+      css: "#root{}",
+    }],
+  });
+  t.after(() => page.close());
+
+  const composerRoot = page.document.createElement("div");
+  composerRoot.dataset.codexComposerRoot = "";
+  const composerSurface = page.document.createElement("div");
+  composerSurface.dataset.composerSurfaceVariant = "default";
+  composerRoot.append(composerSurface);
+
+  const summarySurface = page.document.createElement("div");
+  summarySurface.className = "relative bg-surface-elevated-secondary";
+  const summaryItem = page.document.createElement("button");
+  summaryItem.dataset.slot = "thread-summary-panel-item-button";
+  summarySurface.append(summaryItem);
+  page.document.body.append(composerRoot, summarySurface);
+  await page.flush();
+
+  const indicator = page.document.querySelector('[data-heige-role="composer-indicator"]');
+  assert.equal(indicator?.parentElement, composerSurface);
+  assert.equal(summarySurface.dataset.heigeRole, "thread-summary-panel-surface");
+  assert.equal(summarySurface.dataset.heigeGeneration, page.runtime.generation);
+
+  assert.equal(page.runtime.dispose(), true);
+  assert.equal(summarySurface.hasAttribute("data-heige-role"), false);
+  assert.equal(summarySurface.hasAttribute("data-heige-generation"), false);
+});
+
 test("theme trigger opens an accessible modal and restores focus on close paths", async (t) => {
   const page = await menuWindow();
   t.after(() => page.close());

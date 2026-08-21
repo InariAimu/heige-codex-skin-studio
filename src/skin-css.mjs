@@ -153,8 +153,16 @@ export function buildSkinCss({
 }
 
 .main-surface,
-.browser-main-surface {
+.browser-main-surface,
+[data-app-shell-main-surface] {
   background: linear-gradient(180deg, transparent 0 40%, color-mix(in srgb, var(--heige-surface) 74%, transparent) 100%) !important;
+}
+
+/* Codex 26.818 把旧 main-surface 拆成带稳定 data 属性的外层，以及
+ * data-app-shell-focus-area 下新增的 Electron 整屏表面。后者若不单独清除，
+ * 仍会用 --color-background-surface 挡住 #root 的主题图。 */
+[data-app-shell-focus-area="main"] > div > [class~="electron:bg-surface"] {
+  background: transparent !important;
 }
 
 [data-local-conversation-final-assistant],
@@ -177,6 +185,7 @@ export function buildSkinCss({
 }
 
 .composer-surface-chrome,
+[data-codex-composer-root] [data-composer-surface-variant],
 [data-user-message-bubble],
 [data-codex-approval-surface] {
   color: var(--heige-text) !important;
@@ -215,13 +224,26 @@ export function buildSkinCss({
   backdrop-filter: none !important;
 }
 
+/* Codex 26.818 把真实 summary panel 移出了 data-pip-obstacle；运行时从
+ * 稳定的 data-slot 子节点向上定位表面并添加本工具自有标记。 */
+[data-heige-role="thread-summary-panel-surface"] {
+  color: var(--heige-text) !important;
+  background: color-mix(in srgb, var(--heige-surface) ${cardOpacity}%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--heige-accent) 18%, transparent) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
 [data-pip-obstacle="thread-summary-panel"] header.bg-token-dropdown-background {
   background: transparent !important;
 }
 
 [data-pip-obstacle="thread-summary-panel"] button,
 [data-pip-obstacle="thread-summary-panel"] .text-fade-truncate,
-[data-pip-obstacle="thread-summary-panel"] .text-token-foreground {
+[data-pip-obstacle="thread-summary-panel"] .text-token-foreground,
+[data-heige-role="thread-summary-panel-surface"] button,
+[data-heige-role="thread-summary-panel-surface"] [data-slot="thread-summary-panel-item-label"],
+[data-heige-role="thread-summary-panel-surface"] .text-token-foreground {
   color: var(--heige-text) !important;
 }
 
@@ -258,7 +280,8 @@ ${modeLabel === null ? "" : `
 }
 `}${composerIndicator === null ? "" : `
 /* 输入框底部主题状态条：由局部 DOM 观察器写入工作态和原生 context window 百分比。 */
-.composer-surface-chrome > [data-heige-role="composer-indicator"] {
+.composer-surface-chrome > [data-heige-role="composer-indicator"],
+[data-codex-composer-root] [data-composer-surface-variant] > [data-heige-role="composer-indicator"] {
   position: absolute;
   z-index: 2;
   left: 50%;
@@ -270,7 +293,8 @@ ${modeLabel === null ? "" : `
   contain: layout paint style;
 }
 
-.composer-surface-chrome > [data-heige-role="composer-indicator"] > [data-heige-role="composer-indicator-image"] {
+.composer-surface-chrome > [data-heige-role="composer-indicator"] > [data-heige-role="composer-indicator-image"],
+[data-codex-composer-root] [data-composer-surface-variant] > [data-heige-role="composer-indicator"] > [data-heige-role="composer-indicator-image"] {
   position: absolute;
   inset: 0 0 3px;
   background-position: center;

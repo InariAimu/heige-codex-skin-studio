@@ -60,6 +60,7 @@ test("ships a local composer observer for working state and native context usage
   });
   assert.match(script, /"composerIndicator":true/);
   assert.match(script, /data-codex-composer-root/);
+  assert.match(script, /data-composer-surface-variant/);
   assert.match(script, /data-codex-intelligence-trigger/);
   assert.match(script, /ModelPickerTriggerInlineFastIcon/);
   assert.match(script, /heigeFastMode/);
@@ -87,6 +88,9 @@ test("ships a local composer observer for working state and native context usage
   assert.match(script, /--heige-spectrum-live-inset/);
   assert.match(script, /for \(const side of \["left", "right"\]\)/);
   assert.doesNotMatch(script, /setInterval\(/);
+  assert.match(script, /thread-summary-panel-item-button/);
+  assert.match(script, /bg-surface-elevated-secondary/);
+  assert.match(script, /thread-summary-panel-surface/);
 });
 
 test("ships the responsive Aurora Gallery dialog without animation", () => {

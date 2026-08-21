@@ -250,10 +250,17 @@ export function buildSkinMenuScript({
     const ownedComposerIndicator = document.querySelector(
       '[data-heige-role="composer-indicator"][data-heige-generation="' + generation + '"]',
     );
+    const ownedThreadSummarySurfaces = document.querySelectorAll(
+      '[data-heige-role="thread-summary-panel-surface"][data-heige-generation="' + generation + '"]',
+    );
     if (ownedMenu?.dataset.heigeGeneration === generation) ownedMenu.remove();
     if (ownedStyle?.dataset.heigeGeneration === generation) ownedStyle.remove();
     ownedChromeStyle?.remove();
     ownedComposerIndicator?.remove();
+    ownedThreadSummarySurfaces.forEach((node) => {
+      delete node.dataset.heigeRole;
+      delete node.dataset.heigeGeneration;
+    });
     if (window.__heigeCodexSkinRuntime === runtime) {
       delete document.documentElement.dataset.heigeCodexSkin;
       delete document.documentElement.dataset.heigeReadability;
@@ -311,6 +318,7 @@ export function buildSkinMenuScript({
   let composerRoot = null;
   let composerObserver = null;
   let composerMountObserver = null;
+  let threadSummaryPanelSurface = null;
   let spectrumTimer = null;
   const spectrumMinimumHeight = 15;
   const spectrumInitialHeights = [52, 58, 66, 73, 78, 72, 65, 60, 68, 76, 84, 90, 86, 79, 71, 64, 58, 63, 70, 77, 82, 76, 68, 60];
@@ -465,7 +473,9 @@ export function buildSkinMenuScript({
   const mountComposerIndicator = () => {
     if (!composerIndicatorEnabled || !isCurrent()) return;
     const nextComposerRoot = document.querySelector('[data-codex-composer-root]');
-    const surface = nextComposerRoot?.querySelector(".composer-surface-chrome") ?? null;
+    const surface = nextComposerRoot?.querySelector(
+      ".composer-surface-chrome, [data-composer-surface-variant]",
+    ) ?? null;
     if (!(nextComposerRoot instanceof HTMLElement) || !(surface instanceof HTMLElement)) return;
 
     if (nextComposerRoot !== composerRoot) {
@@ -519,6 +529,53 @@ export function buildSkinMenuScript({
     }
     mountComposerIndicator();
   };
+
+  const clearThreadSummaryPanelSurface = () => {
+    if (
+      threadSummaryPanelSurface?.dataset.heigeRole === "thread-summary-panel-surface"
+      && threadSummaryPanelSurface.dataset.heigeGeneration === generation
+    ) {
+      delete threadSummaryPanelSurface.dataset.heigeRole;
+      delete threadSummaryPanelSurface.dataset.heigeGeneration;
+    }
+    threadSummaryPanelSurface = null;
+  };
+
+  const mountThreadSummaryPanelSurface = () => {
+    if (!isCurrent()) return;
+    const item = document.querySelector('[data-slot="thread-summary-panel-item-button"]');
+    const nextSurface = item?.closest('[class~="bg-surface-elevated-secondary"]') ?? null;
+    if (!(nextSurface instanceof HTMLElement)) {
+      clearThreadSummaryPanelSurface();
+      return;
+    }
+    if (threadSummaryPanelSurface !== nextSurface) clearThreadSummaryPanelSurface();
+    threadSummaryPanelSurface = nextSurface;
+    threadSummaryPanelSurface.dataset.heigeRole = "thread-summary-panel-surface";
+    threadSummaryPanelSurface.dataset.heigeGeneration = generation;
+  };
+
+  const addedNodeContainsThreadSummaryPanel = (node) => (
+    node instanceof Element
+    && (
+      node.matches('[data-slot="thread-summary-panel-item-button"]')
+      || node.querySelector('[data-slot="thread-summary-panel-item-button"]') !== null
+    )
+  );
+
+  const threadSummaryPanelMountObserver = new MutationObserver((mutations) => {
+    if (
+      (threadSummaryPanelSurface !== null && threadSummaryPanelSurface.isConnected !== true)
+      || mutations.some((mutation) => (
+        [...mutation.addedNodes].some(addedNodeContainsThreadSummaryPanel)
+      ))
+    ) {
+      mountThreadSummaryPanelSurface();
+    }
+  });
+  trackedObservers.add(threadSummaryPanelMountObserver);
+  threadSummaryPanelMountObserver.observe(document.body, { childList: true, subtree: true });
+  mountThreadSummaryPanelSurface();
 
   const button = document.createElement("button");
   button.type = "button";

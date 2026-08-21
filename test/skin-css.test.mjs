@@ -25,7 +25,26 @@ test("builds one fast generic skin from a theme and image data URL", () => {
     css,
     /\.app-shell-left-panel\s*\{[^}]*background:\s*transparent\s*!important[^}]*border-right-color:\s*transparent\s*!important[^}]*backdrop-filter:\s*none\s*!important/s,
   );
-  assert.match(css, /\.composer-surface-chrome/);
+  assert.match(
+    css,
+    /\.main-surface,\s*\.browser-main-surface,\s*\[data-app-shell-main-surface\]\s*\{[^}]*background:\s*linear-gradient\(180deg,\s*transparent 0 40%,\s*color-mix\(in srgb, var\(--heige-surface\) 74%, transparent\) 100%\)\s*!important/s,
+    "26.818 的主内容面改用稳定 data 属性；保留旧 class 以兼容 26.715",
+  );
+  assert.match(
+    css,
+    /\[data-app-shell-focus-area="main"\]\s*>\s*div\s*>\s*\[class~="electron:bg-surface"\]\s*\{[^}]*background:\s*transparent\s*!important/s,
+    "26.818 在主内容面内部新增了整屏 electron:bg-surface，必须一并透明化",
+  );
+  assert.doesNotMatch(
+    css,
+    /_MainContent(?:Surface|Viewport|Frame)_[a-z0-9_]+/i,
+    "不得依赖 26.818 构建时生成的 CSS Modules 哈希类名",
+  );
+  assert.match(
+    css,
+    /\.composer-surface-chrome,\s*\[data-codex-composer-root\]\s+\[data-composer-surface-variant\],/,
+    "26.818 composer 表面改用稳定 data-composer-surface-variant",
+  );
   assert.match(
     css,
     /linear-gradient\(90deg,\s*color-mix\(in srgb, var\(--heige-surface\) 80%, transparent\) 0 22%, transparent 46%\)/,
@@ -105,11 +124,20 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   );
   assert.match(
     css,
+    /\[data-heige-role="thread-summary-panel-surface"\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--heige-surface\) 90%, transparent\)\s*!important[^}]*border:\s*1px solid color-mix\(in srgb, var\(--heige-accent\) 18%, transparent\)\s*!important[^}]*box-shadow:\s*none\s*!important/s,
+    "26.818 真实 summary panel 由运行时标记后着色",
+  );
+  assert.match(
+    css,
     /\[data-pip-obstacle="thread-summary-panel"\]\s+header\.bg-token-dropdown-background\s*\{[^}]*background:\s*transparent\s*!important/s,
   );
   assert.match(
     css,
-    /\[data-pip-obstacle="thread-summary-panel"\]\s+button,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-fade-truncate,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-token-foreground\s*\{[^}]*color:\s*var\(--heige-text\)\s*!important/s,
+    /\[data-pip-obstacle="thread-summary-panel"\]\s+button,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-fade-truncate,[\s\S]*\[data-pip-obstacle="thread-summary-panel"\]\s+\.text-token-foreground,[\s\S]*?\{[^}]*color:\s*var\(--heige-text\)\s*!important/s,
+  );
+  assert.match(
+    css,
+    /\[data-heige-role="thread-summary-panel-surface"\]\s+button,[\s\S]*\[data-slot="thread-summary-panel-item-label"\][\s\S]*color:\s*var\(--heige-text\)\s*!important/s,
   );
   assert.match(
     css,
@@ -265,6 +293,10 @@ test("uses a theme-specific card opacity for readability and environment cards",
   assert.match(
     css,
     /\[data-pip-obstacle="thread-summary-panel"\]\s*>\s*div\s*>\s*div\.bg-token-dropdown-background[\s\S]*?var\(--heige-surface\) 94%, transparent/,
+  );
+  assert.match(
+    css,
+    /\[data-heige-role="thread-summary-panel-surface"\][\s\S]*?var\(--heige-surface\) 94%, transparent/,
   );
   assert.throws(
     () => buildSkinCss({
