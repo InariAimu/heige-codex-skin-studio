@@ -55,12 +55,37 @@ test("missing config gets one desktop section and selected pet", async (t) => {
 
   assert.equal((config.match(/^\[desktop\]$/gm) ?? []).length, 1);
   assert.match(config, /^selected-avatar-id = "custom:miku-future"$/m);
-  assert.equal((await stat(paths.configPath)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(paths.configPath)).mode & 0o777, 0o600);
+  }
   assert.deepEqual(await backupPaths(paths.codexRoot), []);
   assert.equal(result.configChanged, true);
   assert.equal(result.restartRequired, true);
   assert.equal(result.effectivePetId, "custom:miku-future");
   assert.match(result.nextAction, /重启 Codex/);
+});
+
+test("custom CODEX_HOME receives pet files and config", async (t) => {
+  const paths = await fixture(t);
+  const codexHome = join(paths.root, "migrated-codex-home");
+  await mkdir(codexHome, { recursive: true });
+
+  await installPet({
+    sourceRoot,
+    home: paths.home,
+    platform: process.platform,
+    env: { CODEX_HOME: codexHome },
+  });
+
+  assert.match(
+    await readFile(join(codexHome, "config.toml"), "utf8"),
+    /^selected-avatar-id = "custom:miku-future"$/m,
+  );
+  assert.equal(
+    (await stat(join(codexHome, "pets", "miku-future", "pet.json"))).isFile(),
+    true,
+  );
+  await assert.rejects(() => stat(paths.configPath), { code: "ENOENT" });
 });
 
 test("setSelectedPet adds a missing desktop section without changing other keys", () => {
@@ -142,13 +167,17 @@ test("only a config content change creates one timestamped backup and preserves 
   const backups = await backupPaths(paths.codexRoot);
   assert.equal(result.petChanged, false);
   assert.equal(result.configChanged, true);
-  assert.equal(observedTemporaryMode, 0o600, "config temp must stay private while being written");
+  if (process.platform !== "win32") {
+    assert.equal(observedTemporaryMode, 0o600, "config temp must stay private while being written");
+  }
   assert.equal(backups.length, 1);
   assert.equal(
     await readFile(join(paths.codexRoot, backups[0]), "utf8"),
     '[desktop]\nselected-avatar-id = "custom:old"\n[projects."x"]\ntrust = true\n',
   );
-  assert.equal((await stat(paths.configPath)).mode & 0o777, 0o640);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(paths.configPath)).mode & 0o777, 0o640);
+  }
   assert.equal(
     await readFile(paths.configPath, "utf8"),
     '[desktop]\nselected-avatar-id = "custom:miku-future"\n[projects."x"]\ntrust = true\n',

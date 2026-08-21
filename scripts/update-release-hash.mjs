@@ -48,6 +48,7 @@ function sameSnapshot(info, snapshot) {
 }
 
 async function syncDirectory(path) {
+  if (process.platform === "win32") return;
   const handle = await open(path, "r");
   try { await handle.sync(); } finally { await handle.close(); }
 }

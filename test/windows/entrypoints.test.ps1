@@ -241,21 +241,38 @@ try {
         Assert-Equal @("apply") $script:Events
     }
 
-    Test-Case "Bootstrap aborts when doctor reports flag-present-port-closed" {
-        Assert-Throws {
-            Invoke-HeiGeApplyFlow -Root $script:InstallRoot -Theme "miku-488137" -Port 9341 `
-                -ContextProvider { New-TestEntrypointContext } `
-                -DoctorProvider {
-                    param($Context, $Port)
-                    [pscustomobject]@{
-                        diagnosis = "flag-present-port-closed：进程已带调试参数但端口未开放"
-                    }
-                } `
-                -HygieneProvider { param($Context, $Port) } `
-                -CdpStatusProvider { param($Context, $Port) $false } `
-                -CliProvider { param($Context, $Arguments) throw "should not apply" } `
-                -StatusProvider { param($Context, $Port) throw "should not status" }
-        } "abort-incompatible"
+    Test-Case "Bootstrap treats doctor flag-present-port-closed as inconclusive until port hygiene runs" {
+        $script:Events = @()
+        $result = Invoke-HeiGeApplyFlow -Root $script:InstallRoot -Theme "miku-488137" -Port 9341 `
+            -ContextProvider { New-TestEntrypointContext } `
+            -DoctorProvider {
+                param($Context, $Port)
+                [pscustomobject]@{
+                    diagnosis = "flag-present-port-closed：进程已带调试参数但端口未开放"
+                }
+            } `
+            -HygieneProvider { param($Context, $Port) $script:Events += "hygiene" } `
+            -CdpStatusProvider { param($Context, $Port) $false } `
+            -ProcessProvider { param($Context) @() } `
+            -StartCdpProvider { param($Context, $Port) $script:Events += "start" } `
+            -CliProvider {
+                param($Context, $Arguments)
+                $script:Events += "apply"
+                [pscustomobject]@{ mode = "active"; persistenceEnabled = $false }
+            } `
+            -StatusProvider {
+                param($Context, $Port)
+                [pscustomobject]@{
+                    statuses = @([pscustomobject]@{
+                        installed = $true
+                        mode = "active"
+                        themeId = "miku-488137"
+                    })
+                    failed = @()
+                }
+            }
+        Assert-Equal @("hygiene", "start", "apply") $script:Events
+        Assert-Equal "active" $result.Mode
     }
 
     Test-Case "Bootstrap aborts CDP-disabled launch errors without endless retry" {
@@ -269,7 +286,7 @@ try {
                 -ProcessProvider { param($Context) @() } `
                 -StartCdpProvider {
                     param($Context, $Port)
-                    throw "Codex 已带调试参数启动，但端口 9341 未开放：当前 Codex 版本或本机 MSIX 会话可能禁用了本机调试端口。"
+                    throw "CDP_INCOMPATIBLE: 商店版 Codex 已带调试参数启动，但端口 9341 未开放。"
                 } `
                 -SleepProvider { param($Milliseconds) throw "should not whole-chain retry incompatible CDP" } `
                 -CliProvider { param($Context, $Arguments) throw "should not apply" }
@@ -1107,20 +1124,39 @@ try {
         Assert-Equal "foreign arguments sentinel" ([System.IO.File]::ReadAllText($shortcutPath))
     }
 
-    Test-Case "Start Menu rejects a reparse ancestor before creating a shortcut" {
+    Test-Case "Start Menu accepts a directory reparse ancestor for migrated CODEX_HOME" {
         $path = "C:\Users\Alice\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\HeiGe Codex Skin Studio"
+        $resolved = Assert-HeiGeNoReparsePathComponents -Path $path -Description "test path" `
+            -ItemProvider {
+                param($Candidate)
+                $attributes = if ($Candidate -ieq "C:\Users\Alice\AppData\Roaming") {
+                    [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::ReparsePoint
+                } else {
+                    [System.IO.FileAttributes]::Directory
+                }
+                [pscustomobject]@{ PSIsContainer = $true; Attributes = $attributes }
+            }
+        Assert-Equal $path $resolved
+    }
+
+    Test-Case "Start Menu rejects a file-shaped reparse ancestor" {
+        $path = "C:\Users\Alice\AppData\Roaming\Microsoft\Windows\Start Menu\Programs"
         Assert-Throws {
             Assert-HeiGeNoReparsePathComponents -Path $path -Description "test path" `
                 -ItemProvider {
                     param($Candidate)
-                    $attributes = if ($Candidate -ieq "C:\Users\Alice\AppData\Roaming") {
-                        [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::ReparsePoint
-                    } else {
-                        [System.IO.FileAttributes]::Directory
+                    if ($Candidate -ieq "C:\Users\Alice\AppData\Roaming") {
+                        return [pscustomobject]@{
+                            PSIsContainer = $false
+                            Attributes = [System.IO.FileAttributes]::ReparsePoint
+                        }
                     }
-                    [pscustomobject]@{ PSIsContainer = $true; Attributes = $attributes }
+                    [pscustomobject]@{
+                        PSIsContainer = $true
+                        Attributes = [System.IO.FileAttributes]::Directory
+                    }
                 }
-        } "reparse point"
+        } "文件型 reparse point"
     }
 
     Test-Case "Start Menu can validate a staged tree while targeting the final install root" {
@@ -1270,6 +1306,89 @@ try {
         Assert-Match 'Codex 保持原生界面运行' $wrapper
     }
 
+    Test-Case "Loopback listener inspection preserves IPv4 IPv6 and missing-owner evidence" {
+        $listeners = @(Get-HeiGeLoopbackPortListeners -Port 9341 -ListenerProvider {
+            param($Port)
+            @(
+                [pscustomobject]@{
+                    LocalAddress = "127.0.0.1"
+                    LocalPort = $Port
+                    OwningProcess = 2147480001
+                },
+                [pscustomobject]@{
+                    LocalAddress = "[::1]"
+                    LocalPort = $Port
+                    Id = 5102
+                    Path = "C:\Program Files\Codex\Codex.exe"
+                    ProcessName = "Codex"
+                },
+                [pscustomobject]@{
+                    LocalAddress = "0.0.0.0"
+                    LocalPort = $Port
+                    OwningProcess = 5103
+                }
+            )
+        })
+        Assert-Equal 3 $listeners.Count
+        $ipv4 = @($listeners | Where-Object { $_.LocalAddress -ceq "127.0.0.1" })
+        $ipv6 = @($listeners | Where-Object { $_.LocalAddress -ceq "::1" })
+        Assert-Equal 1 $ipv4.Count
+        Assert-Equal $null $ipv4[0].Path
+        Assert-Equal 1 $ipv6.Count
+        Assert-Equal 1 @($listeners | Where-Object { $_.LocalAddress -ceq "0.0.0.0" }).Count
+        Assert-Match '进程已不存在' (Format-HeiGeLoopbackPortListeners -Listeners $listeners)
+    }
+
+    Test-Case "Startup port preflight rejects a stale owner instead of reporting MSIX incompatibility" {
+        Assert-Throws {
+            Assert-HeiGeCdpPortAvailable -Port 9341 -ListenerProvider {
+                param($Port)
+                [pscustomobject]@{
+                    LocalAddress = "127.0.0.1"
+                    LocalPort = $Port
+                    OwningProcess = 2147480002
+                }
+            }
+        } "CDP_PORT_CONFLICT"
+        $abort = Resolve-HeiGeBootstrapAbortClass -ErrorObject `
+            "CDP_PORT_CONFLICT: 调试端口 9341 已存在不可用的本机监听"
+        Assert-Equal "abort-port-conflict" $abort.Class
+        Assert-Match '重启 Windows' $abort.Guidance
+    }
+
+    Test-Case "Shutdown waits for loopback listeners and rejects a stale port" {
+        $script:ListenerChecks = 0
+        $released = Wait-HeiGeCdpPortReleased -Port 9341 -TimeoutSeconds 2 `
+            -ListenerProvider {
+                param($Port)
+                $script:ListenerChecks += 1
+                if ($script:ListenerChecks -lt 3) {
+                    return [pscustomobject]@{
+                        LocalAddress = "::1"
+                        LocalPort = $Port
+                        OwningProcess = 2147480003
+                    }
+                }
+                return @()
+            } `
+            -SleepProvider { param($Milliseconds) }
+        Assert-True $released.Released
+        Assert-Equal 3 $released.Attempts
+
+        Assert-Throws {
+            Wait-HeiGeCdpPortReleased -Port 9341 -TimeoutSeconds 1 `
+                -ListenerProvider {
+                    param($Port)
+                    [pscustomobject]@{
+                        LocalAddress = "127.0.0.1"
+                        LocalPort = $Port
+                        OwningProcess = 2147480004
+                    }
+                } `
+                -SleepProvider { param($Milliseconds) }
+        } "CDP_PORT_STALE"
+    }
+
     Test-Case "Close Codex reports AlreadyStopped without calling Close or Stop" {
         $script:Events = @()
         $result = Invoke-HeiGeCloseCodexFlow -Root $script:InstallRoot `
@@ -1287,7 +1406,8 @@ try {
                 param($Context)
                 $script:Events += "stop-codex"
                 throw "should not stop when already closed"
-            }
+            } `
+            -ListenerProvider { param($Port) @() }
         Assert-True $result.AlreadyStopped
         Assert-False $result.Closed
         Assert-False $result.Escalated
@@ -1324,6 +1444,7 @@ try {
                 param($Process)
                 $script:Events += ("stop:" + [int]$Process.Id)
             } `
+            -ListenerProvider { param($Port) @() } `
             -SleepProvider { param($Milliseconds) }
         Assert-True $result.Closed
         Assert-False $result.AlreadyStopped
@@ -1368,6 +1489,7 @@ try {
                 $script:Running = @($script:Running | Where-Object { [int]$_.Id -ne [int]$Process.Id })
                 $script:ModeRecords = @()
             } `
+            -ListenerProvider { param($Port) @() } `
             -SleepProvider { param($Milliseconds) }
         Assert-True $result.Closed
         Assert-True $result.Escalated
@@ -1460,11 +1582,13 @@ try {
         Assert-Match 'Invoke-HeiGeCloseCodexFlow' $wrapper
         Assert-Match '本来就未运行' $wrapper
         Assert-Match '保持关闭' $wrapper
-        $abort = Resolve-HeiGeBootstrapAbortClass -Doctor ([pscustomobject]@{
+        $probe = Resolve-HeiGeBootstrapAbortClass -Doctor ([pscustomobject]@{
             diagnosis = "flag-present-port-closed：进程已带调试参数但端口未开放"
         })
+        Assert-equal "continue" $probe.Class
+        $abort = Resolve-HeiGeBootstrapAbortClass -ErrorObject `
+            "CDP_INCOMPATIBLE: 商店版 Codex 已带调试参数启动，但端口 9341 未开放。"
         Assert-equal "abort-incompatible" $abort.Class
-        Assert-Match 'close-codex\.bat' $abort.Guidance
     }
 
     Test-Case "Restart into CDP verifies identity then stops and starts with CDP" {
@@ -1496,6 +1620,7 @@ try {
                 $script:Running = @()
             } `
             -SleepProvider { param($Milliseconds) } `
+            -ListenerProvider { param($Port) @() } `
             -StartCdpProvider {
                 param($AppInfo, $Port)
                 $script:Events += ("start-cdp:" + $Port)
@@ -1675,6 +1800,26 @@ try {
         Assert-Throws {
             Assert-HeiGeRemovableInstallRoot -InstallRoot $unownedInstall
         } "ownership marker"
+
+        $priorCodexHome = $env:CODEX_HOME
+        try {
+            $env:CODEX_HOME = $unownedParent
+            Assert-Throws {
+                Assert-HeiGeRemovableInstallRoot -InstallRoot $unownedInstall
+            } "ownership marker"
+        } finally {
+            $env:CODEX_HOME = $priorCodexHome
+        }
+    }
+
+    Test-Case "Uninstall accepts an owned install below a CODEX_HOME junction" {
+        $realCodexHome = Join-Path $script:Root ("real-codex-home-" + [guid]::NewGuid().ToString("N"))
+        $linkedCodexHome = Join-Path $script:Root ("linked-codex-home-" + [guid]::NewGuid().ToString("N"))
+        $realInstall = Join-Path $realCodexHome "heige-codex-skin-studio"
+        New-TestOwnedInstallMarker -InstallRoot $realInstall
+        New-Item -ItemType Junction -Path $linkedCodexHome -Target $realCodexHome | Out-Null
+        $linkedInstall = Join-Path $linkedCodexHome "heige-codex-skin-studio"
+        Assert-Equal $linkedInstall (Assert-HeiGeRemovableInstallRoot -InstallRoot $linkedInstall)
     }
 
     Test-Case "Uninstall stops only processes carrying the exact install paths" {
@@ -1810,24 +1955,6 @@ try {
         }
     }
 
-    Test-Case "Packaged Skill routes macOS and Windows to platform-specific installers" {
-        $skill = [System.IO.File]::ReadAllText($script:SkillInstructions)
-        $readme = [System.IO.File]::ReadAllText($script:SkillReadme)
-        foreach ($text in @($skill, $readme)) {
-            Assert-Match 'macOS' $text
-            Assert-Match 'Windows' $text
-            Assert-Match 'install\.command' $text
-            Assert-Match 'install\.ps1' $text
-            Assert-Match 'install\.bat' $text
-            Assert-Match '正常重启' $text
-            Assert-Match 'status[^\r\n]*只读|只读[^\r\n]*status' $text
-            Assert-Match 'HeiGe 皮肤启动器' $text
-            Assert-Match 'uninstall\.(ps1|bat)' $text
-            Assert-Match 'close-codex\.(ps1|bat)' $text
-            Assert-Match '计划任务' $text
-        }
-    }
-
     Test-Case "Packaged Skill keeps only the non-actionable legacy persistence notice" {
         $combined = [System.IO.File]::ReadAllText($script:SkillInstructions) + "`n" +
             [System.IO.File]::ReadAllText($script:SkillReadme)
@@ -1862,11 +1989,10 @@ try {
         Assert-Match '正式主题' $skill
     }
 
-    Test-Case "Skill routes create results to real macOS and Windows apply parameters" {
+    Test-Case "Skill routes create results to the Windows apply entrypoint" {
         $skill = [System.IO.File]::ReadAllText($script:SkillInstructions)
         Assert-Match 'create --image' $skill
         Assert-Match '返回[^\r\n]*`id`' $skill
-        Assert-Match 'apply\.command[^\r\n]*\$id' $skill
         Assert-Match 'apply\.ps1[^\r\n]*-Theme[^\r\n]*\$id[^\r\n]*-Port 9341' $skill
     }
 

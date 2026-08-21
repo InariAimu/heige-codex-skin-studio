@@ -1,13 +1,19 @@
-﻿param()
+﻿param(
+    [ValidateRange(1024, 65535)][int]$Port = 9341
+)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "lib\entrypoints.ps1")
 . (Join-Path $PSScriptRoot "lib\bat-exit.ps1")
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
+if (-not $PSBoundParameters.ContainsKey("Port") -and $env:HEIGE_CODEX_SKIN_PORT) {
+    $Port = [int]$env:HEIGE_CODEX_SKIN_PORT
+}
+
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 Invoke-HeiGeBatEntrypoint {
-    $result = Invoke-HeiGeCloseCodexFlow -Root $root
+    $result = Invoke-HeiGeCloseCodexFlow -Root $root -Port $Port
     if ($result.AlreadyStopped) {
         Write-Host "Codex 本来就未运行。"
     } else {

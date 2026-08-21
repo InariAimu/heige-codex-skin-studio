@@ -39,18 +39,18 @@ macOS 安装需要已安装的 Codex Desktop。下载本仓库后：
 open "<仓库路径>/scripts/install.command"
 ```
 
-安装脚本会把工具放到 `~/.codex/heige-codex-skin-studio`，并默认应用 Miku 预设。应用皮肤时 Codex 会被正常退出并以本机调试模式重新打开，当前任务请先保存。
+安装脚本会把工具放到 `${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio`，并默认应用 Miku 预设。`CODEX_HOME` 必须是非根目录的绝对路径；可以位于其他盘符或目录 junction 后。应用皮肤时 Codex 会被正常退出并以本机调试模式重新打开，当前任务请先保存。
 
 之后的日常切换都在 Codex 顶部中间的 🎨 菜单里完成。想用自己的图片做皮肤：
 
 ```bash
-open "$HOME/.codex/heige-codex-skin-studio/scripts/customize.command"
+open "${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/customize.command"
 ```
 
 想安装随包附带的 `Miku Future` Pet：
 
 ```bash
-open "$HOME/.codex/heige-codex-skin-studio/scripts/install-pet.command"
+open "${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/install-pet.command"
 ```
 
 安装 Pet 后，完全退出并重新打开 Codex，再到「设置 → 宠物」选择 `Miku Future`。
@@ -58,19 +58,19 @@ open "$HOME/.codex/heige-codex-skin-studio/scripts/install-pet.command"
 只暂停当前会话：
 
 ```bash
-open "$HOME/.codex/heige-codex-skin-studio/scripts/pause.command"
+open "${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/pause.command"
 ```
 
 恢复当前会话：
 
 ```bash
-open "$HOME/.codex/heige-codex-skin-studio/scripts/resume.command"
+open "${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/resume.command"
 ```
 
 彻底关闭常驻并恢复原生状态。Codex 已关闭时保持关闭，已是原生状态时不额外拉起：
 
 ```bash
-open "$HOME/.codex/heige-codex-skin-studio/scripts/restore.command"
+open "${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/restore.command"
 ```
 
 `apply.command` 只应用本次会话，不会暗中打开下次启动常驻。
@@ -79,7 +79,7 @@ open "$HOME/.codex/heige-codex-skin-studio/scripts/restore.command"
 Codex 长时间运行后偶发合成器卡死：整窗帧率骤降到约 10 帧，输入和滚动全局迟滞，连新开的空白窗口也一样，与皮肤无关，只有冷重启能恢复。健康会话下 `apply.command` 是幂等的，不会重启进程，此时用 `--restart` 先彻底退出 Codex 再拉起注入：
 
 ```bash
-"$HOME/.codex/heige-codex-skin-studio/scripts/apply.command" --restart
+"${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/apply.command" --restart
 ```
 
 `--restart` 可与主题参数连用（`apply.command --restart theme-id`），同样只应用本次会话，不改变常驻选择；Codex 未运行时等同于普通 apply。退出步骤走正常退出并校验进程身份，绝不强杀，30 秒内未退出会明确报错。
@@ -89,7 +89,7 @@ Codex 长时间运行后偶发合成器卡死：整窗帧率骤降到约 10 帧�
 只能在 Codex 顶部菜单打开「皮肤常驻」开关。打开后，当前用户的 LaunchAgent 运行统一控制器，负责状态恢复、目标识别和漂移修复。关闭开关时会先确认，并明确提醒：关闭后本次继续使用；下次启动恢复原生界面。关闭命令：
 
 ```bash
-"$HOME/.codex/heige-codex-skin-studio/scripts/lib/run-cli.zsh" set-persistence false --port 9341
+"${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/lib/run-cli.zsh" set-persistence false --port 9341
 ```
 
 关闭后若想只在当前会话再次拉起最近的皮肤，可打开安装时生成的本地应用：
@@ -109,10 +109,11 @@ Windows 入口位于 `scripts\windows`。安装只写当前用户目录，并创
 彻底卸载请双击稳定安装目录内的 `scripts\windows\uninstall.bat`，或从 PowerShell 运行：
 
 ```powershell
-& "$HOME\.codex\heige-codex-skin-studio\scripts\windows\uninstall.ps1"
+$codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+& "$codexRoot\heige-codex-skin-studio\scripts\windows\uninstall.ps1"
 ```
 
-卸载器会先尽力关闭常驻和当前会话皮肤，再注销当前用户计划任务、移除开始菜单快捷方式、结束残留控制器进程，并删除 `%APPDATA%\HeiGeCodexSkinStudio` 与 `$HOME\.codex\heige-codex-skin-studio`。从稳定安装目录内启动时，安装树会在卸载窗口退出后延迟删除。若已手动删除稳定安装目录，可从源码仓库运行 `scripts\windows\uninstall.bat`，它仍会清理计划任务、开始菜单和 AppData 残留。计划任务指向的安装树只缺少 `src\cli.mjs` 时，控制器也会自行注销并正常退出，避免每次登录重复报错。
+卸载器会先尽力关闭常驻和当前会话皮肤，再注销当前用户计划任务、移除开始菜单快捷方式、结束残留控制器进程，并删除 `%APPDATA%\HeiGeCodexSkinStudio` 与当前 `CODEX_HOME` 下的 `heige-codex-skin-studio`。从稳定安装目录内启动时，安装树会在卸载窗口退出后延迟删除。若已手动删除稳定安装目录，可从源码仓库运行 `scripts\windows\uninstall.bat`，它仍会清理计划任务、开始菜单和 AppData 残留。计划任务指向的安装树只缺少 `src\cli.mjs` 时，控制器也会自行注销并正常退出，避免每次登录重复报错。
 
 传统安装与任务计划程序行为由 Windows PowerShell 5.1、PowerShell 7、32 位解析和隔离的 GUID 任务测试覆盖。Microsoft Store/MSIX 的包发现与激活代码已实现，但真实 Store 应用能否完整接收 CDP 参数仍标记为真机待验证，不能把自动化结果冒充真机结论。
 

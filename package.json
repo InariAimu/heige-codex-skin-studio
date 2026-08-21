@@ -10,7 +10,7 @@
     "heige-codex-skin": "src/cli.mjs"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"test/*.test.mjs\"",
     "release:check": "node scripts/check-asset-provenance.mjs --release",
     "doctor": "node src/cli.mjs doctor",
     "status": "node src/cli.mjs status",

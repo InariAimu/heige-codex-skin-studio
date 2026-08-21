@@ -12,6 +12,7 @@ import {
 } from "./operation-lock.mjs";
 import { validateKnownOuterTransactionDocument } from "./outer-transaction-validator.mjs";
 import { validateInstallStateParticipant } from "./state-store.mjs";
+import { resolveStudioPaths } from "./constants.mjs";
 
 const FILE_NAME = "macos-install.json";
 const PRODUCT = "heige-codex-skin-studio";
@@ -182,8 +183,10 @@ export function validateMacosInstallJournal(value, expectedPath = null) {
   const targetRoot = canonicalAbsolute(value.targetRoot, "targetRoot");
   const home = canonicalAbsolute(value.home, "home");
   const stateRoot = canonicalAbsolute(value.stateRoot, "stateRoot");
+  const configuredTargetRoot = resolveStudioPaths({ home, platform: "darwin" }).installRoot;
+  const legacyTargetRoot = join(home, ".codex", PRODUCT);
   if (
-    targetRoot !== join(home, ".codex", PRODUCT) ||
+    ![configuredTargetRoot, legacyTargetRoot].includes(targetRoot) ||
     stateRoot !== join(home, "Library", "Application Support", "HeiGeCodexSkinStudio")
   ) throw new Error("macOS install journal production roots are invalid");
   const path = expectedPath ?? macosInstallJournalPath(stateRoot);

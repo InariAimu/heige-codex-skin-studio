@@ -33,8 +33,10 @@ Windows 用户也可双击 `scripts\install.bat`。Windows 入口只转发到包
 
 默认稳定安装目录：
 
-- macOS：`$HOME/.codex/heige-codex-skin-studio`
-- Windows：`$HOME\.codex\heige-codex-skin-studio`
+- macOS：`${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio`
+- Windows：当前 `CODEX_HOME` 下的 `heige-codex-skin-studio`；未设置时为 `$HOME\.codex\heige-codex-skin-studio`
+
+`CODEX_HOME` 只要是非根目录的绝对路径即可；数据目录搬盘或使用目录 junction 后，不要把路径改写回 `$HOME/.codex`。
 
 ## 应用与常驻语义
 
@@ -69,13 +71,14 @@ macOS 稳定入口是 `scripts/apply.command`、`scripts/enable-skin.command`、
 macOS 只读状态：
 
 ```bash
-"$HOME/.codex/heige-codex-skin-studio/scripts/lib/run-cli.zsh" status --port 9341
+"${CODEX_HOME:-$HOME/.codex}/heige-codex-skin-studio/scripts/lib/run-cli.zsh" status --port 9341
 ```
 
 Windows 只读后台任务状态：
 
 ```powershell
-& "$HOME\.codex\heige-codex-skin-studio\scripts\windows\controller.ps1" -Action status -Port 9341
+$codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+& "$codexRoot\heige-codex-skin-studio\scripts\windows\controller.ps1" -Action status -Port 9341
 ```
 
 注入异常时运行 `doctor`，保留完整 JSON，不循环调用可能触发正常重启的入口。CDP 只允许侦听 `127.0.0.1`，默认端口是 `9341`。

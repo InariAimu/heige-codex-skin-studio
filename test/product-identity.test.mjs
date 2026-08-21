@@ -12,13 +12,12 @@ test("exposes the approved product identity and studio paths", async () => {
     CODEX_RENDERER_ORIGIN,
     DEFAULT_CDP_PORT,
     DEFAULT_THEME_ID,
-    EXPECTED_BUNDLE_ID,
-    EXPECTED_TEAM_ID,
     NATIVE_THEME_ID,
     PRODUCT_ID,
     PRODUCT_NAME,
     STATE_SCHEMA_VERSION,
     THEME_SCHEMA_VERSION,
+    resolveCodexHome,
     resolveStudioPaths,
   } = await import("../src/constants.mjs");
 
@@ -30,18 +29,28 @@ test("exposes the approved product identity and studio paths", async () => {
   assert.equal(CODEX_RENDERER_ORIGIN, "app://-");
   assert.equal(DEFAULT_THEME_ID, "miku-488137");
   assert.equal(DEFAULT_CDP_PORT, 9341);
-  assert.equal(EXPECTED_BUNDLE_ID, "com.openai.codex");
-  assert.equal(EXPECTED_TEAM_ID, "2DC432GLL2");
-  assert.deepEqual(resolveStudioPaths({ home: "/Users/example" }), {
-    installRoot: "/Users/example/.codex/heige-codex-skin-studio",
-    stateRoot: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio",
-    statePath: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/state.json",
-    sessionPath: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/session.json",
-    transitionPath: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/transition.json",
-    lockPath: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/operation.lock",
-    logPath: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/injector.log",
-    userThemesRoot: "/Users/example/Library/Application Support/HeiGeCodexSkinStudio/themes",
+  assert.deepEqual(resolveStudioPaths({
+    home: "C:\\Users\\example",
+    platform: "win32",
+    env: {
+      APPDATA: "C:\\Users\\example\\AppData\\Roaming",
+      CODEX_HOME: "E:\\CodexData\\.codex\\",
+    },
+  }), {
+    installRoot: "E:\\CodexData\\.codex\\heige-codex-skin-studio",
+    stateRoot: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio",
+    statePath: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\state.json",
+    sessionPath: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\session.json",
+    transitionPath: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\transition.json",
+    lockPath: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\operation.lock",
+    logPath: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\injector.log",
+    userThemesRoot: "C:\\Users\\example\\AppData\\Roaming\\HeiGeCodexSkinStudio\\themes",
   });
+  assert.throws(() => resolveCodexHome({
+    home: "C:\\Users\\example",
+    platform: "win32",
+    env: { CODEX_HOME: ".codex" },
+  }), /absolute path/);
 });
 
 test("uses the approved package identity without ASAR runtime modules", async () => {

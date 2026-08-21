@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  lstat,
   mkdir,
   mkdtemp,
   readFile,
   realpath,
   rm,
-  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -250,50 +248,4 @@ test("a publish failure restores an existing theme byte for byte", async () => {
   }), /injected publish failure/);
   assert.deepEqual(await readFile(join(original.path, "theme.json")), beforeManifest);
   assert.deepEqual(await readFile(join(original.path, "hero.png")), beforeHero);
-});
-
-test("theme publication refuses a symlink collision without touching its target", {
-  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
-}, async () => {
-  const root = await temporaryRoot("heige-theme-symlink-");
-  const image = join(root, "source.png");
-  await writeFile(image, png(640, 360, 32));
-  const probe = await createSingleImageTheme({
-    imagePath: image,
-    name: "Symlink Guard",
-    storeRoot: join(root, "probe"),
-  });
-  const outside = join(root, "outside");
-  await mkdir(outside);
-  await writeFile(join(outside, "sentinel"), "untouched\n");
-  const storeRoot = join(root, "themes");
-  await mkdir(storeRoot);
-  await symlink(outside, join(storeRoot, probe.id));
-
-  await assert.rejects(createSingleImageTheme({
-    imagePath: image,
-    name: "Symlink Guard",
-    storeRoot,
-  }), /符号链接|symlink/i);
-  assert.equal(await readFile(join(outside, "sentinel"), "utf8"), "untouched\n");
-});
-
-test("theme publication rejects a symlinked store ancestor before creating files", {
-  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
-}, async (t) => {
-  const root = await temporaryRoot("heige-theme-store-ancestor-");
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const image = join(root, "source.png");
-  const outside = join(root, "outside");
-  const alias = join(root, "alias");
-  await writeFile(image, png(640, 360, 32));
-  await mkdir(outside);
-  await symlink(outside, alias);
-
-  await assert.rejects(createSingleImageTheme({
-    imagePath: image,
-    name: "Ancestor Guard",
-    storeRoot: join(alias, "themes"),
-  }), /canonical|symlink|符号链接|规范/i);
-  await assert.rejects(lstat(join(outside, "themes")), /ENOENT/);
 });

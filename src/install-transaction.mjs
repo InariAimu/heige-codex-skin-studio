@@ -18,6 +18,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { pathToFileURL } from "node:url";
 
 import { readProcessIdentity, sameProcessIdentity } from "./process-identity.mjs";
+import { resolveStudioPaths } from "./constants.mjs";
 
 export const INSTALL_MARKER_NAME = ".heige-install.json";
 export const INSTALL_PRODUCT = "heige-codex-skin-studio";
@@ -388,8 +389,9 @@ function testCurrentUserHome(testMode) {
 
 async function requireCurrentUserLegacyTarget(targetRoot, testMode) {
   const canonicalHome = await realpath(testCurrentUserHome(testMode));
-  const expected = join(canonicalHome, ".codex", INSTALL_PRODUCT);
-  if (!sameCanonicalPath(targetRoot, expected)) {
+  const configured = resolveStudioPaths({ home: canonicalHome }).installRoot;
+  const legacy = join(canonicalHome, ".codex", INSTALL_PRODUCT);
+  if (![configured, legacy].some((expected) => sameCanonicalPath(targetRoot, expected))) {
     throw new Error("legacy install adoption is restricted to the current user's canonical stable target");
   }
 }

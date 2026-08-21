@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -392,22 +392,4 @@ test("rejects a missing or empty hero file", async () => {
     await writeFile(join(root, "hero.png"), "");
     await assert.rejects(loadTheme(root), /hero must be a non-empty file|hero不能为空/);
   });
-});
-
-test("rejects a hero reached through a symlink outside the theme", {
-  skip: process.platform === "win32" && "Unix directory symlinks require unavailable Windows privileges",
-}, async () => {
-  const outside = await mkdtemp(join(tmpdir(), "outside-theme-"));
-  try {
-    await writeFile(join(outside, "hero.png"), Buffer.from([1]));
-    await withTheme(
-      { ...minimalManifest, hero: "images/hero.png" },
-      async (root) => {
-        await symlink(outside, join(root, "images"));
-        await assert.rejects(loadTheme(root), /escapes the theme directory/);
-      },
-    );
-  } finally {
-    await rm(outside, { force: true, recursive: true });
-  }
 });

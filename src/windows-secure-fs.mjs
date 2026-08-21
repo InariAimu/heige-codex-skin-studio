@@ -170,21 +170,39 @@ foreach ($entry in $operations) {
   } catch {
     $ownerSid = New-Object System.Security.Principal.SecurityIdentifier -ArgumentList ([string]$observed.Owner)
   }
-  $rules = @($observed.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))
-  $private = $observed.AreAccessRulesProtected -and $ownerSid.Value -ceq $currentSid.Value -and $rules.Count -eq 1
-  if ($private) {
-    $rule = $rules[0]
-    $private = $rule.IdentityReference.Value -ceq $currentSid.Value -and
-      $rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
-      (($rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl)
-    if ($isDirectory) {
-      $requiredInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
-      $private = $private -and $rule.InheritanceFlags -eq $requiredInheritance -and $rule.PropagationFlags -eq [System.Security.AccessControl.PropagationFlags]::None
-    } else {
-      $private = $private -and $rule.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None
+  $rules = @($observed.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+  $trustedWriterSids = @($currentSid.Value, 'S-1-5-18', 'S-1-5-32-544')
+  $sensitiveMask = [int64](
+    [System.Security.AccessControl.FileSystemRights]::ReadData -bor
+    [System.Security.AccessControl.FileSystemRights]::ReadExtendedAttributes -bor
+    [System.Security.AccessControl.FileSystemRights]::ReadAttributes -bor
+    [System.Security.AccessControl.FileSystemRights]::ReadPermissions -bor
+    [System.Security.AccessControl.FileSystemRights]::WriteData -bor
+    [System.Security.AccessControl.FileSystemRights]::AppendData -bor
+    [System.Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+    [System.Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+    [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+    [System.Security.AccessControl.FileSystemRights]::Delete -bor
+    [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+    [System.Security.AccessControl.FileSystemRights]::TakeOwnership
+  )
+  $fullControl = [int64][System.Security.AccessControl.FileSystemRights]::FullControl
+  $private = $ownerSid.Value -ceq $currentSid.Value
+  $hasCurrentFullControl = $false
+  foreach ($rule in $rules) {
+    if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+    $sid = [string]$rule.IdentityReference.Value
+    $rights = [int64]$rule.FileSystemRights
+    if ($sid -ceq $currentSid.Value -and ($rights -band $fullControl) -eq $fullControl) {
+      $hasCurrentFullControl = $true
+    }
+    $inheritOnly = ($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
+    if (-not $inheritOnly -and $trustedWriterSids -cnotcontains $sid -and ($rights -band $sensitiveMask) -ne 0) {
+      $private = $false
     }
   }
-  if (-not $private) { throw 'private path ACL is not exact current-user only' }
+  $private = $private -and $hasCurrentFullControl
+  if (-not $private) { throw 'private path ACL has unsafe effective access' }
   $results.Add([pscustomobject][ordered]@{
     schemaVersion = 1
     action = $Action

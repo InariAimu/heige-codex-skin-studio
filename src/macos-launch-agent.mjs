@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 
 import { validateKnownOuterTransactionDocument } from "./outer-transaction-validator.mjs";
 import { readProcessIdentity, sameProcessIdentity } from "./process-identity.mjs";
+import { resolveStudioPaths } from "./constants.mjs";
 
 const execFileAsync = promisify(execFileCallback);
 
@@ -255,11 +256,11 @@ function assertProductionLocations(options) {
     "Application Support",
     "HeiGeCodexSkinStudio",
   );
-  const canonicalInstallRoot = join(
-    options.home,
-    ".codex",
-    "heige-codex-skin-studio",
-  );
+  const canonicalInstallRoot = resolveStudioPaths({
+    home: options.home,
+    platform: "darwin",
+    env: options.env ?? process.env,
+  }).installRoot;
   if (
     resolve(options.launchAgentsDir) !== resolve(canonicalLaunchAgentsDir) ||
     resolve(options.stateDir) !== resolve(canonicalStateDir) ||
@@ -550,7 +551,7 @@ export async function inspectTrustedProductionRuntime() {
   const home = trustedUserHome();
   return resolveStableRuntime({
     home,
-    stableInstallRoot: join(home, ".codex", "heige-codex-skin-studio"),
+    stableInstallRoot: resolveStudioPaths({ home, platform: "darwin" }).installRoot,
     testMode: false,
     runtimePathsExplicit: false,
     fs: nodeFs,
@@ -602,11 +603,14 @@ function normalizedOptions(options = {}) {
     "Application Support",
     "HeiGeCodexSkinStudio",
   )) : join(home, "Library", "Application Support", "HeiGeCodexSkinStudio");
-  const stableInstallRoot = testMode ? (options.stableInstallRoot ?? join(
+  const defaultInstallRoot = resolveStudioPaths({
     home,
-    ".codex",
-    "heige-codex-skin-studio",
-  )) : join(home, ".codex", "heige-codex-skin-studio");
+    platform: "darwin",
+    env: options.env ?? process.env,
+  }).installRoot;
+  const stableInstallRoot = testMode
+    ? (options.stableInstallRoot ?? defaultInstallRoot)
+    : defaultInstallRoot;
   const controllerPath = options.controllerPath;
   const nodePath = options.nodePath;
   assertAbsolutePath(home, "home");

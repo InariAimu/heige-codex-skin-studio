@@ -267,7 +267,7 @@ export async function runtimeDiagnostics({
 export function classifyInjection(diag) {
   if (diag.portOpen) return "ok：端口开放，可直接注入";
   if (diag.processRunning && diag.processHasDebugFlag) {
-    return "flag-present-port-closed：进程已带调试参数但端口未开放，当前版本可能禁用了调试端口，请附本 JSON 开 Issue";
+    return "flag-present-port-closed：进程已带调试参数但端口未开放；可能是端口残留、启动尚未完成或当前版本限制，Windows 启动器会继续检查监听归属";
   }
   if (diag.processRunning) {
     return "running-no-flag：实例未带调试参数（可能被旧实例接管或参数被丢弃），请完全退出 Codex 后重跑 apply.command";

@@ -74,6 +74,16 @@ New-Item -ItemType Directory -Path (Split-Path $script:SystemNode -Parent) -Forc
 New-Item -ItemType File -Path $script:SystemNode -Force | Out-Null
 
 try {
+    Test-Case "CODEX_HOME overrides the default data directory" {
+        Assert-Equal "E:\Codex Data\.codex" (Get-HeiGeCodexHome `
+            -ConfiguredHome "E:\Codex Data\.codex\" -UserProfile "C:\Users\Alice")
+        Assert-Equal "C:\Users\Alice\.codex" (Get-HeiGeCodexHome `
+            -ConfiguredHome $null -UserProfile "C:\Users\Alice")
+        Assert-Throws {
+            Get-HeiGeCodexHome -ConfiguredHome ".codex" -UserProfile "C:\Users\Alice"
+        } "绝对路径"
+    }
+
     Test-Case "Store selection is independent of enumeration order" {
         $forward = Select-CodexStorePackage -Packages $script:Packages -InstallPath $script:CodexExe
         $reverse = Select-CodexStorePackage -Packages @($script:Packages[1], $script:Packages[0]) -InstallPath $script:CodexExe
@@ -416,7 +426,7 @@ process.stdout.write(JSON.stringify(app));
         Assert-Equal "C:\Program Files" $path
     }
 
-    Test-Case "State directory grants access only to the current user" {
+    Test-Case "State directory repair ACL grants access to the current user" {
         $acl = New-HeiGePrivateDirectoryAcl -UserSid "S-1-5-21-1000"
         $accessSids = @($acl.GetAccessRules(
             $true,
@@ -425,6 +435,27 @@ process.stdout.write(JSON.stringify(app));
         ) | ForEach-Object { $_.IdentityReference.Value })
         Assert-True $acl.AreAccessRulesProtected
         Assert-Equal @("S-1-5-21-1000") $accessSids
+    }
+
+    Test-Case "Private ACL accepts SYSTEM as a trusted administrator" {
+        $state = Join-Path $script:Root "State Trusted System"
+        New-Item -ItemType Directory -Path $state -Force | Out-Null
+        $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $acl = New-HeiGePrivateDirectoryAcl -UserSid $currentSid
+        $systemSid = New-Object System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-18"
+        $inheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor `
+            [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+        $systemRule = New-Object System.Security.AccessControl.FileSystemAccessRule -ArgumentList @(
+            $systemSid,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            $inheritance,
+            [System.Security.AccessControl.PropagationFlags]::None,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($systemRule) | Out-Null
+        Set-Acl -LiteralPath $state -AclObject $acl
+        Assert-True (Test-HeiGePrivatePathAclSafe -Path $state -IsDirectory $true `
+            -CurrentUserSid $currentSid)
     }
 
     Test-Case "Private state directory applies the protected ACL" {
@@ -468,16 +499,10 @@ process.stdout.write(JSON.stringify(app));
             param($Path, $AclObject)
             throw (New-Object -TypeName System.Security.AccessControl.PrivilegeNotHeldException -ArgumentList "SeSecurityPrivilege")
         } | Out-Null
-        $acl = Get-Acl -LiteralPath $state
-        $fileAcl = Get-Acl -LiteralPath $stateFile
-        $directorySids = @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object {
-            $_.IdentityReference.Value
-        })
-        $fileSids = @($fileAcl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object {
-            $_.IdentityReference.Value
-        })
-        Assert-True ($directorySids -contains $currentSid)
-        Assert-True ($fileSids -contains $currentSid)
+        Assert-True (Test-HeiGePrivatePathAclSafe -Path $state -IsDirectory $true `
+            -CurrentUserSid $currentSid)
+        Assert-True (Test-HeiGePrivatePathAclSafe -Path $stateFile -IsDirectory $false `
+            -CurrentUserSid $currentSid)
     }
 
     Test-Case "Private state directory refuses reparse points" {

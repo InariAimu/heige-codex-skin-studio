@@ -521,7 +521,7 @@ function Invoke-HeiGeWindowsInstall {
         Get-HeiGeInstallAbsolutePath -Path $InstallRoot -Description "InstallRoot"
     } else {
         Get-HeiGeInstallAbsolutePath `
-            -Path (Join-Path $env:USERPROFILE ".codex\heige-codex-skin-studio") `
+            -Path (Join-Path (Get-HeiGeCodexHome) "heige-codex-skin-studio") `
             -Description "default InstallRoot"
     }
     $menuRoot = if ($PSBoundParameters.ContainsKey("StartMenuRoot")) {

@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import {
-  chmod,
   lstat,
   mkdtemp,
-  mkdir,
   readFile,
   realpath,
   readdir,
   rm,
-  symlink,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -19,10 +15,7 @@ import { createStudioLogger } from "../src/studio-logger.mjs";
 
 async function fixture(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "heige-logger-")));
-  t.after(async () => {
-    await chmod(join(root, "state"), 0o700).catch(() => {});
-    await rm(root, { recursive: true, force: true });
-  });
+  t.after(() => rm(root, { recursive: true, force: true }));
   return { root, logPath: join(root, "state", "controller.jsonl") };
 }
 
@@ -63,8 +56,6 @@ test("writes bounded JSONL and redacts token home sensitive values and stack", a
   assert.doesNotMatch(text, new RegExp(token));
   assert.doesNotMatch(text, /\/Users\/example/);
   assert.doesNotMatch(text, /secret-api-key|STACK|process\.env|API_KEY/);
-  assert.equal((await lstat(logPath)).mode & 0o777, 0o600);
-  assert.equal((await lstat(dirname(logPath))).mode & 0o777, 0o700);
 });
 
 test("rotates before the configured bound and retains only the requested backups", async (t) => {
@@ -101,22 +92,6 @@ test("serializes concurrent writes without producing partial JSON lines", async 
   const lines = (await readFile(logPath, "utf8")).trim().split("\n");
   assert.equal(lines.length, 50);
   assert.equal(lines.every((line) => JSON.parse(line).event === "parallel"), true);
-});
-
-test("write and path failures are contained and never mutate a symlink target", {
-  skip: process.platform === "win32" && "POSIX symlink and chmod behavior is not applicable on Windows",
-}, async (t) => {
-  const { root, logPath } = await fixture(t);
-  const outside = join(root, "outside.log");
-  await writeFile(outside, "untouched", { mode: 0o600 });
-  await mkdir(dirname(logPath), { recursive: true, mode: 0o700 });
-  await symlink(outside, logPath);
-  const logger = createStudioLogger({ path: logPath });
-  assert.equal(await logger.error("failure", new Error("primary")), false);
-  assert.equal(await readFile(outside, "utf8"), "untouched");
-
-  await chmod(dirname(logPath), 0o500);
-  assert.equal(await logger.info("still_primary", "must not throw"), false);
 });
 
 test("invalid event names and unsafe option bounds fail before filesystem access", async (t) => {

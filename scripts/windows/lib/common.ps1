@@ -20,6 +20,29 @@ function Get-HeiGeFullPath {
     return [System.IO.Path]::GetFullPath($Path).TrimEnd([char[]]@('\', '/'))
 }
 
+function Get-HeiGeCodexHome {
+    param(
+        [AllowNull()][string]$ConfiguredHome = $env:CODEX_HOME,
+        [AllowNull()][string]$UserProfile = $env:USERPROFILE
+    )
+    $selected = if ([string]::IsNullOrWhiteSpace($ConfiguredHome)) {
+        if ([string]::IsNullOrWhiteSpace($UserProfile)) {
+            throw "无法解析 Codex 用户数据目录：CODEX_HOME 与 USERPROFILE 均为空。"
+        }
+        Join-Path $UserProfile ".codex"
+    } else {
+        $ConfiguredHome.Trim()
+    }
+    if (-not [System.IO.Path]::IsPathRooted($selected)) {
+        throw "CODEX_HOME 必须是绝对路径：$selected"
+    }
+    $resolved = Get-HeiGeFullPath -Path $selected
+    if ($resolved -ieq [System.IO.Path]::GetPathRoot($resolved).TrimEnd('\')) {
+        throw "CODEX_HOME 不能是文件系统根目录：$resolved"
+    }
+    return $resolved
+}
+
 function Test-HeiGePathWithin {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
@@ -794,6 +817,71 @@ function New-HeiGePrivateFileAcl {
     return $acl
 }
 
+function Test-HeiGePrivatePathAclSafe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][bool]$IsDirectory,
+        [AllowNull()][string]$CurrentUserSid
+    )
+    try {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        if ([bool]$item.PSIsContainer -ne $IsDirectory) { return $false }
+        if ([string]::IsNullOrWhiteSpace($CurrentUserSid)) {
+            $CurrentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        }
+
+        $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+        try {
+            $ownerSid = ([System.Security.Principal.NTAccount]$acl.Owner).Translate(
+                [System.Security.Principal.SecurityIdentifier]
+            ).Value
+        } catch {
+            $ownerSid = (New-Object System.Security.Principal.SecurityIdentifier `
+                -ArgumentList ([string]$acl.Owner)).Value
+        }
+        if ($ownerSid -cne $CurrentUserSid) { return $false }
+
+        $trustedSids = @($CurrentUserSid, "S-1-5-18", "S-1-5-32-544")
+        $full = [int64][System.Security.AccessControl.FileSystemRights]::FullControl
+        $sensitiveMask = [int64](
+            [System.Security.AccessControl.FileSystemRights]::ReadData -bor
+            [System.Security.AccessControl.FileSystemRights]::ReadExtendedAttributes -bor
+            [System.Security.AccessControl.FileSystemRights]::ReadAttributes -bor
+            [System.Security.AccessControl.FileSystemRights]::ReadPermissions -bor
+            [System.Security.AccessControl.FileSystemRights]::WriteData -bor
+            [System.Security.AccessControl.FileSystemRights]::AppendData -bor
+            [System.Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+            [System.Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+            [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+            [System.Security.AccessControl.FileSystemRights]::Delete -bor
+            [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+            [System.Security.AccessControl.FileSystemRights]::TakeOwnership
+        )
+        $hasCurrentFullControl = $false
+        $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+        foreach ($rule in $rules) {
+            if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) {
+                continue
+            }
+            $sid = [string]$rule.IdentityReference.Value
+            $rights = [int64]$rule.FileSystemRights
+            if ($sid -ceq $CurrentUserSid -and ($rights -band $full) -eq $full) {
+                $hasCurrentFullControl = $true
+            }
+            $inheritOnly = ($rule.PropagationFlags -band `
+                [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
+            if (-not $inheritOnly -and $trustedSids -cnotcontains $sid -and
+                ($rights -band $sensitiveMask) -ne 0) {
+                return $false
+            }
+        }
+        return $hasCurrentFullControl
+    } catch {
+        return $false
+    }
+}
+
 function Set-HeiGePrivatePathAcl {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -837,9 +925,15 @@ function Set-HeiGePrivatePathAcl {
         } else {
             "*${UserSid}:F"
         }
-        $output = & $icacls $Path /inheritance:r /grant:r $grant 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "状态目录 ACL 保护失败（Set-Acl 与 icacls 均失败）：$Path；Set-Acl：$detail；icacls：$($output -join ' ')"
+        $steps = New-Object System.Collections.Generic.List[object]
+        $steps.Add([string[]]@("/reset")) | Out-Null
+        $steps.Add([string[]]@("/inheritance:r")) | Out-Null
+        $steps.Add([string[]]@("/grant:r", $grant)) | Out-Null
+        foreach ($arguments in $steps) {
+            $output = & $icacls $Path @arguments 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw "状态目录 ACL 保护失败（Set-Acl 与 icacls 均失败）：$Path；Set-Acl：$detail；icacls：$($output -join ' ')"
+            }
         }
         return [pscustomobject][ordered]@{ Method = "icacls"; Path = $Path }
     }
@@ -860,9 +954,16 @@ function Protect-HeiGeStateDirectory {
     if (($root.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw "状态目录不能是 reparse point：$Path"
     }
-    $directoryAcl = New-HeiGePrivateDirectoryAcl -UserSid $CurrentUserSid
-    Set-HeiGePrivatePathAcl -Path $Path -AclObject $directoryAcl `
-        -UserSid $CurrentUserSid -IsDirectory $true -SetAclProvider $SetAclProvider | Out-Null
+    if (-not (Test-HeiGePrivatePathAclSafe -Path $Path -IsDirectory $true `
+            -CurrentUserSid $CurrentUserSid)) {
+        $directoryAcl = New-HeiGePrivateDirectoryAcl -UserSid $CurrentUserSid
+        Set-HeiGePrivatePathAcl -Path $Path -AclObject $directoryAcl `
+            -UserSid $CurrentUserSid -IsDirectory $true -SetAclProvider $SetAclProvider | Out-Null
+        if (-not (Test-HeiGePrivatePathAclSafe -Path $Path -IsDirectory $true `
+                -CurrentUserSid $CurrentUserSid)) {
+            throw "状态目录 ACL 保护后仍存在不可信访问：$Path"
+        }
+    }
 
     if (-not $ChildItemProvider) {
         $ChildItemProvider = {
@@ -884,6 +985,10 @@ function Protect-HeiGeStateDirectory {
         }
     }
     foreach ($item in $items) {
+        if (Test-HeiGePrivatePathAclSafe -Path $item.FullName `
+                -IsDirectory ([bool]$item.PSIsContainer) -CurrentUserSid $CurrentUserSid) {
+            continue
+        }
         $itemAcl = if ($item.PSIsContainer) {
             New-HeiGePrivateDirectoryAcl -UserSid $CurrentUserSid
         } else {
@@ -892,6 +997,10 @@ function Protect-HeiGeStateDirectory {
         Set-HeiGePrivatePathAcl -Path $item.FullName -AclObject $itemAcl `
             -UserSid $CurrentUserSid -IsDirectory ([bool]$item.PSIsContainer) `
             -SetAclProvider $SetAclProvider | Out-Null
+        if (-not (Test-HeiGePrivatePathAclSafe -Path $item.FullName `
+                -IsDirectory ([bool]$item.PSIsContainer) -CurrentUserSid $CurrentUserSid)) {
+            throw "状态目录条目 ACL 保护后仍存在不可信访问：$($item.FullName)"
+        }
     }
     return (Get-Acl -LiteralPath $Path)
 }
@@ -934,6 +1043,133 @@ function Get-DefaultCdpOwners {
         }
     }
     return @($owners)
+}
+
+function Get-HeiGeLoopbackPortListeners {
+    param(
+        [Parameter(Mandatory = $true)][ValidateRange(1, 65535)][int]$Port,
+        [scriptblock]$ListenerProvider
+    )
+    $connections = if ($ListenerProvider) {
+        @(& $ListenerProvider $Port)
+    } else {
+        try {
+            Import-Module NetTCPIP -ErrorAction SilentlyContinue | Out-Null
+            @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop |
+                Where-Object { @("127.0.0.1", "::1", "0.0.0.0", "::") -contains [string]$_.LocalAddress })
+        } catch {
+            $fallback = @()
+            foreach ($line in @(netstat -ano -p tcp 2>$null)) {
+                if ($line -notmatch '^\s*TCP\s+(127\.0\.0\.1|0\.0\.0\.0|\[::1\]|\[::\]):(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$') {
+                    continue
+                }
+                if ([int]$Matches[2] -ne $Port) { continue }
+                $fallback += [pscustomobject]@{
+                    LocalAddress = [string]$Matches[1]
+                    LocalPort = $Port
+                    OwningProcess = [int]$Matches[3]
+                }
+            }
+            @($fallback)
+        }
+    }
+
+    $listeners = @()
+    foreach ($connection in $connections) {
+        if ($null -eq $connection) { continue }
+        $localAddress = [string]$connection.LocalAddress
+        if ($localAddress -ceq "[::1]") { $localAddress = "::1" }
+        if ($localAddress -ceq "[::]") { $localAddress = "::" }
+        if (@("127.0.0.1", "::1", "0.0.0.0", "::") -notcontains $localAddress) { continue }
+        $localPort = if ($connection.PSObject.Properties.Name -contains "LocalPort") {
+            [int]$connection.LocalPort
+        } else {
+            $Port
+        }
+        if ($localPort -ne $Port) { continue }
+        $ownerId = if ($connection.PSObject.Properties.Name -contains "Id") {
+            [int]$connection.Id
+        } else {
+            [int]$connection.OwningProcess
+        }
+        if ($ownerId -le 0) { continue }
+
+        $path = $null
+        $processName = $null
+        if ($connection.PSObject.Properties.Name -contains "Path") {
+            $path = [string]$connection.Path
+        }
+        if ($connection.PSObject.Properties.Name -contains "ProcessName") {
+            $processName = [string]$connection.ProcessName
+        }
+        if (-not $path -or -not $processName) {
+            try {
+                $process = Get-Process -Id $ownerId -ErrorAction Stop
+                if (-not $path) { $path = [string]$process.Path }
+                if (-not $processName) { $processName = [string]$process.ProcessName }
+            } catch {}
+        }
+        $listeners += [pscustomobject][ordered]@{
+            Id = $ownerId
+            Path = $path
+            ProcessName = $processName
+            LocalAddress = $localAddress
+            LocalPort = $Port
+        }
+    }
+    return @($listeners | Sort-Object LocalAddress, Id -Unique)
+}
+
+function Format-HeiGeLoopbackPortListeners {
+    param([Parameter(Mandatory = $true)]$Listeners)
+    $parts = @($Listeners | ForEach-Object {
+        $owner = if ($_.Path) {
+            "PID $($_.Id) $($_.Path)"
+        } else {
+            "PID $($_.Id)（进程已不存在或路径不可读）"
+        }
+        "$($_.LocalAddress):$($_.LocalPort) -> $owner"
+    })
+    return ($parts -join "; ")
+}
+
+function Assert-HeiGeCdpPortAvailable {
+    param(
+        [Parameter(Mandatory = $true)][ValidateRange(1024, 65535)][int]$Port,
+        [scriptblock]$ListenerProvider
+    )
+    $listeners = @(Get-HeiGeLoopbackPortListeners -Port $Port -ListenerProvider $ListenerProvider)
+    if ($listeners.Count -eq 0) { return }
+    $detail = Format-HeiGeLoopbackPortListeners -Listeners $listeners
+    throw @"
+CDP_PORT_CONFLICT: 调试端口 $Port 已存在不可用的本机监听：$detail
+为避免 Codex 回退到 IPv6 或连接到错误进程，已拒绝继续启动。若 PID 已不存在，请重启 Windows 清理残留监听；也可改用 .\apply.ps1 -Port 其他空闲端口。
+"@
+}
+
+function Wait-HeiGeCdpPortReleased {
+    param(
+        [Parameter(Mandatory = $true)][ValidateRange(1024, 65535)][int]$Port,
+        [ValidateRange(1, 30)][int]$TimeoutSeconds = 5,
+        [scriptblock]$ListenerProvider,
+        [scriptblock]$SleepProvider
+    )
+    if (-not $SleepProvider) {
+        $SleepProvider = { param($Milliseconds) Start-Sleep -Milliseconds $Milliseconds }
+    }
+    $attempts = [Math]::Max(1, $TimeoutSeconds * 4)
+    for ($attempt = 0; $attempt -lt $attempts; $attempt++) {
+        $listeners = @(Get-HeiGeLoopbackPortListeners -Port $Port -ListenerProvider $ListenerProvider)
+        if ($listeners.Count -eq 0) {
+            return [pscustomobject][ordered]@{ Released = $true; Port = $Port; Attempts = ($attempt + 1) }
+        }
+        if ($attempt -lt ($attempts - 1)) { & $SleepProvider 250 | Out-Null }
+    }
+    $detail = Format-HeiGeLoopbackPortListeners -Listeners $listeners
+    throw @"
+CDP_PORT_STALE: Codex 退出后调试端口 $Port 仍有本机监听：$detail
+关闭脚本不会结束不明进程。若 PID 已不存在，请重启 Windows 清理残留监听；也可在重启前改用其他空闲端口。
+"@
 }
 
 function Test-CdpOwnerMatchesApp {
@@ -1277,11 +1513,16 @@ function Stop-CodexNormally {
     param(
         [Parameter(Mandatory = $true)]$AppInfo,
         [ValidateRange(1, 120)][int]$TimeoutSeconds = 15,
+        [int]$Port = 0,
         [scriptblock]$ProcessProvider,
         [scriptblock]$CloseProvider,
         [scriptblock]$StopProvider,
-        [scriptblock]$SleepProvider
+        [scriptblock]$SleepProvider,
+        [scriptblock]$ListenerProvider
     )
+    if ($Port -ne 0 -and ($Port -lt 1024 -or $Port -gt 65535)) {
+        throw "Codex 调试端口超出允许范围：$Port"
+    }
     if (-not $CloseProvider) {
         $CloseProvider = { param($Process) $Process.CloseMainWindow() | Out-Null }
     }
@@ -1294,8 +1535,15 @@ function Stop-CodexNormally {
     if (-not $SleepProvider) {
         $SleepProvider = { param($Milliseconds) Start-Sleep -Milliseconds $Milliseconds }
     }
+    $verifyPortReleased = {
+        if ($Port -ne 0) {
+            Wait-HeiGeCdpPortReleased -Port $Port -ListenerProvider $ListenerProvider `
+                -SleepProvider $SleepProvider | Out-Null
+        }
+    }
     $running = @(Get-RunningCodex -AppInfo $AppInfo -ProcessProvider $ProcessProvider)
     if ($running.Count -eq 0) {
+        & $verifyPortReleased
         return [pscustomobject][ordered]@{
             Closed = $false
             AlreadyStopped = $true
@@ -1319,6 +1567,7 @@ function Stop-CodexNormally {
     }
     for ($attempt = 0; $attempt -lt $gracefulAttempts; $attempt++) {
         if (@(Get-RunningCodex -AppInfo $AppInfo -ProcessProvider $ProcessProvider).Count -eq 0) {
+            & $verifyPortReleased
             return [pscustomobject][ordered]@{
                 Closed = $true
                 AlreadyStopped = $false
@@ -1336,6 +1585,7 @@ function Stop-CodexNormally {
     $attempts = $TimeoutSeconds * 4
     for ($attempt = 0; $attempt -lt $attempts; $attempt++) {
         if (@(Get-RunningCodex -AppInfo $AppInfo -ProcessProvider $ProcessProvider).Count -eq 0) {
+            & $verifyPortReleased
             return [pscustomobject][ordered]@{
                 Closed = $true
                 AlreadyStopped = $false
@@ -1396,10 +1646,11 @@ function Start-CodexWithCdp {
         & $finish
         return
     }
+    Assert-HeiGeCdpPortAvailable -Port $Port
     $running = @(Get-RunningCodex -AppInfo $AppInfo)
     if ($running) {
         Write-Host "正在正常退出 Codex，以调试端口重新打开……"
-        Stop-CodexNormally -AppInfo $AppInfo | Out-Null
+        Stop-CodexNormally -AppInfo $AppInfo -Port $Port | Out-Null
     }
 
     $isStore = $app -like "aumid:*"
@@ -1445,20 +1696,28 @@ function Start-CodexWithCdp {
             Start-Sleep -Milliseconds 250
         }
 
+        Assert-HeiGeCdpPortAvailable -Port $Port
+
         $flagged = @(Get-CimInstance Win32_Process -Filter "Name='ChatGPT.exe' or Name='Codex.exe'" -ErrorAction SilentlyContinue |
             Where-Object {
                 $_.CommandLine -match "remote-debugging-port" -and
                 -not (Test-HeiGeCodexInternalBackendPath -Path ([string]$_.ExecutablePath))
             })
         if ($flagged.Count -gt 0) {
+            if (-not $isStore) {
+                throw @"
+调试参数未生效：独立版 Codex 已带调试参数启动，但 20 秒内没有开放 IPv4 CDP 端点 $Port。
+可能被残留实例接管，或当前启动异常；将由 apply 流程关闭并自动重试一次。
+"@
+            }
             throw @"
-Codex 已带调试参数启动，但端口 $Port 未开放：当前 Codex 版本或本机 MSIX 会话可能禁用了本机调试端口。
+CDP_INCOMPATIBLE: 商店版 Codex 已带调试参数启动，但端口 $Port 未开放：当前 MSIX 会话可能禁用了本机调试端口。
 建议：改装官方独立版（非 Microsoft Store）客户端后重试；若必须使用商店版，请附 doctor 输出与 Codex 版本号到 https://github.com/HeiGeAi/heige-codex-skin-studio/issues 反馈。
 "@
         }
         if ($launch -lt $launchAttempts) {
             Write-Host "商店版激活未带上调试参数，正在再次退出并重试……"
-            Stop-CodexNormally -AppInfo $AppInfo | Out-Null
+            Stop-CodexNormally -AppInfo $AppInfo -Port $Port | Out-Null
             continue
         }
         throw @"
@@ -1478,14 +1737,7 @@ function Restart-CodexWithoutCdp {
         $SleepProvider = { param($Milliseconds) Start-Sleep -Milliseconds $Milliseconds }
     }
     Get-CdpOwner -Port $Port -App $AppInfo | Out-Null
-    Stop-CodexNormally -AppInfo $AppInfo | Out-Null
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        if (-not (Test-CdpEndpoint -Port $Port)) { break }
-        if ($attempt -lt 19) { & $SleepProvider 250 | Out-Null }
-    }
-    if (Test-CdpEndpoint -Port $Port) {
-        throw "Codex 正常退出后 CDP 端口仍未释放：$Port"
-    }
+    Stop-CodexNormally -AppInfo $AppInfo -Port $Port -SleepProvider $SleepProvider | Out-Null
     Start-CodexNative -AppInfo $AppInfo | Out-Null
     for ($attempt = 0; $attempt -lt 80; $attempt++) {
         if (@(Get-RunningCodex -AppInfo $AppInfo).Count -gt 0) {
@@ -1514,6 +1766,7 @@ function Invoke-HeiGeRestartCodexIntoCdp {
         [scriptblock]$StopProvider,
         [scriptblock]$CloseProvider,
         [scriptblock]$SleepProvider,
+        [scriptblock]$ListenerProvider,
         [scriptblock]$StartCdpProvider
     )
     if ([string]::IsNullOrWhiteSpace($ExpectedExecutablePath)) {
@@ -1554,6 +1807,8 @@ function Invoke-HeiGeRestartCodexIntoCdp {
     if ($StopProvider) { $stopArgs.StopProvider = $StopProvider }
     if ($CloseProvider) { $stopArgs.CloseProvider = $CloseProvider }
     if ($SleepProvider) { $stopArgs.SleepProvider = $SleepProvider }
+    if ($ListenerProvider) { $stopArgs.ListenerProvider = $ListenerProvider }
+    $stopArgs.Port = $Port
     Stop-CodexNormally @stopArgs | Out-Null
     if ($StartCdpProvider) {
         & $StartCdpProvider $AppInfo $Port | Out-Null

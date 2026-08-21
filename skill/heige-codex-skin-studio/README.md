@@ -8,7 +8,7 @@
 - Windows PowerShell：运行 `scripts\install.ps1 -SkipApply`。
 - Windows 图形入口：双击 `scripts\install.bat`。
 
-安装后，macOS 使用 `$HOME/.codex/heige-codex-skin-studio`，Windows 使用 `$HOME\.codex\heige-codex-skin-studio`。
+安装目录始终位于当前 `CODEX_HOME` 下的 `heige-codex-skin-studio`；未设置时回退到 `$HOME/.codex`。`CODEX_HOME` 可指向其他盘符，也可位于目录 junction 后。
 
 ## 用户可控的常驻
 

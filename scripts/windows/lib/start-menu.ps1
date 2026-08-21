@@ -395,8 +395,12 @@ function Assert-HeiGeNoReparsePathComponents {
             throw "$Description 路径组件检查结果不唯一：$candidate"
         }
         $item = $items[0]
-        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw "$Description 不得经过 reparse point：$candidate"
+        # CODEX_HOME may legitimately live behind a directory junction.  The
+        # boundary we need here is that traversal stays directory-shaped; a
+        # file/symlink component must never be treated as an ancestor.
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and
+            -not [bool]$item.PSIsContainer) {
+            throw "$Description 不能经过文件型 reparse point：$candidate"
         }
         if ($index -lt ($paths.Count - 1) -and -not [bool]$item.PSIsContainer) {
             throw "$Description 的祖先路径不是目录：$candidate"

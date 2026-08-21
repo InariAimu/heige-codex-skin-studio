@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { validateImageMetadata } from "./image-metadata.mjs";
+import { resolveCodexHome } from "./constants.mjs";
 import { parseBoundedJson, readBoundedFile, RESOURCE_LIMITS } from "./resource-limits.mjs";
 
 const CONFIG_BYTES = 1024 * 1024;
@@ -97,7 +98,11 @@ async function ensureDirectory(path, mode = 0o700) {
 }
 
 async function syncPath(path) {
-  const handle = await open(path, fsConstants.O_RDONLY);
+  const info = await lstat(path);
+  // Windows has no portable directory-fsync operation.  Renames remain
+  // atomic, while file data is still flushed below before publication.
+  if (process.platform === "win32" && info.isDirectory()) return;
+  const handle = await open(path, process.platform === "win32" ? "r+" : fsConstants.O_RDONLY);
   try {
     await handle.sync();
   } finally {
@@ -412,7 +417,13 @@ async function verifyFinal({ targetRoot, source, configPath, selectedPet }) {
   return installed;
 }
 
-export async function installPet({ sourceRoot, home, hooks } = {}) {
+export async function installPet({
+  sourceRoot,
+  home,
+  platform = process.platform,
+  env = process.env,
+  hooks,
+} = {}) {
   sourceRoot = requireAbsolutePath(sourceRoot, "sourceRoot");
   home = requireAbsolutePath(home, "home");
   await inspectDirectory(home);
@@ -428,7 +439,7 @@ export async function installPet({ sourceRoot, home, hooks } = {}) {
     throw stageError("宠物源校验失败", error);
   }
 
-  const codexRoot = join(home, ".codex");
+  const codexRoot = resolveCodexHome({ home, platform, env });
   const petsRoot = join(codexRoot, "pets");
   const targetRoot = join(petsRoot, source.manifest.id);
   const configPath = join(codexRoot, "config.toml");

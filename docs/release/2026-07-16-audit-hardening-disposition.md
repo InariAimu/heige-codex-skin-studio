@@ -6,7 +6,7 @@
 
 本分支的最终交付门槛是：本地完整验证通过，macOS 当前机器实测通过，Windows 自动化证据通过，200-agent 专家复审无未处置的 P0/P1，确定性安装包与本文摘要一致，并且新建 Draft PR 后 GitHub Actions 全部通过。
 
-<!-- heige-package-sha256 --> Package SHA-256: f7423e733c5c914d3730c395caf12c8fa157f839ac79fef19b321963ac306e47
+<!-- heige-package-sha256 --> Package SHA-256: be2d704318d31c7bcf8148d6d7ba98abe6da7dda06f0183066408899ecbfcb62
 
 ## 已确认的产品边界
 

@@ -302,7 +302,7 @@ function Restore-HeiGeApplyPrestate {
         Restart-CodexWithoutCdp -AppInfo $Context.App -Port $Port | Out-Null
     } else {
         Get-CdpOwner -Port $Port -App $Context.App | Out-Null
-        Stop-CodexNormally -AppInfo $Context.App | Out-Null
+        Stop-CodexNormally -AppInfo $Context.App -Port $Port | Out-Null
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             if (-not (Test-CdpEndpoint -Port $Port)) { break }
             if ($attempt -lt 19) { Start-Sleep -Milliseconds 250 }
@@ -373,40 +373,10 @@ function Test-HeiGePrivateAclExact {
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][bool]$IsDirectory
     )
-    try {
-        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
-        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
-        if ([bool]$item.PSIsContainer -ne $IsDirectory) { return $false }
-        $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
-        $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-        try {
-            $ownerSid = ([System.Security.Principal.NTAccount]$acl.Owner).Translate(
-                [System.Security.Principal.SecurityIdentifier]
-            )
-        } catch {
-            $ownerSid = New-Object System.Security.Principal.SecurityIdentifier -ArgumentList ([string]$acl.Owner)
-        }
-        if (-not $acl.AreAccessRulesProtected) { return $false }
-        if ($ownerSid.Value -cne $currentSid.Value) { return $false }
-        $rules = @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))
-        if ($rules.Count -ne 1) { return $false }
-        $rule = $rules[0]
-        if ($rule.IdentityReference.Value -cne $currentSid.Value) { return $false }
-        if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { return $false }
-        $full = [System.Security.AccessControl.FileSystemRights]::FullControl
-        if (($rule.FileSystemRights -band $full) -ne $full) { return $false }
-        if ($IsDirectory) {
-            $required = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor `
-                [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
-            if ($rule.InheritanceFlags -ne $required) { return $false }
-            if ($rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None) { return $false }
-        } elseif ($rule.InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) {
-            return $false
-        }
-        return $true
-    } catch {
-        return $false
-    }
+    # Kept as a compatibility wrapper for callers/tests.  Security depends on
+    # effective ownership and the absence of untrusted access, not on one exact
+    # ACE layout (which varies across Windows editions and migrated volumes).
+    return (Test-HeiGePrivatePathAclSafe -Path $Path -IsDirectory $IsDirectory)
 }
 
 function Clear-HeiGeStaleLockArtifacts {
@@ -476,8 +446,15 @@ function Resolve-HeiGeBootstrapAbortClass {
         ""
     }
 
-    if ($diagnosis -match '^flag-present-port-closed' -or
-        $text -match '已带调试参数启动，但端口.*未开放|可能禁用了本机调试端口') {
+    if ($text -match 'CDP_PORT_CONFLICT|CDP_PORT_STALE|调试端口.*仍有本机监听|调试端口.*不可用的本机监听') {
+        return [pscustomobject][ordered]@{
+            Class = "abort-port-conflict"
+            Retryable = $false
+            Title = "调试端口存在残留或冲突"
+            Guidance = "目标端口已有无主、外部或异常监听。若报错中的 PID 已不存在，请重启 Windows；否则关闭对应进程，或设置 HEIGE_CODEX_SKIN_PORT 换一个端口后重试。"
+        }
+    }
+    if ($text -match 'CDP_INCOMPATIBLE|商店版 Codex 已带调试参数启动，但端口.*未开放') {
         return [pscustomobject][ordered]@{
             Class = "abort-incompatible"
             Retryable = $false
@@ -648,12 +625,8 @@ function Invoke-HeiGeBootstrapHygiene {
         return [pscustomobject][ordered]@{ Mode = $mode; HasExactCdp = $true }
     }
 
-    if (-not $CdpStatusProvider -and (Test-CdpEndpoint -Port $Port)) {
-        try {
-            Get-CdpOwner -Port $Port -App $Context.App | Out-Null
-        } catch {
-            throw "CDP 端口不属于已解析的 Codex：$Port。$($_.Exception.Message)"
-        }
+    if (-not $CdpStatusProvider) {
+        Assert-HeiGeCdpPortAvailable -Port $Port
     }
     return [pscustomobject][ordered]@{ Mode = $mode; HasExactCdp = $false }
 }
@@ -1008,6 +981,7 @@ function Get-HeiGePersistenceEnabledHint {
 function Invoke-HeiGeCloseCodexFlow {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
+        [ValidateRange(1024, 65535)][int]$Port = 9341,
         [scriptblock]$ContextProvider,
         [scriptblock]$ProcessProvider,
         [scriptblock]$StopProcessProvider,
@@ -1016,6 +990,7 @@ function Invoke-HeiGeCloseCodexFlow {
         [scriptblock]$SleepProvider,
         [scriptblock]$StopCodexProvider,
         [scriptblock]$PersistenceHintProvider,
+        [scriptblock]$ListenerProvider,
         [ValidateRange(1, 120)][int]$TimeoutSeconds = 15
     )
     $context = Get-HeiGeFlowContext -Root $Root -ContextProvider $ContextProvider
@@ -1027,6 +1002,8 @@ function Invoke-HeiGeCloseCodexFlow {
     }
 
     if ($mode -ceq "closed") {
+        Wait-HeiGeCdpPortReleased -Port $Port -ListenerProvider $ListenerProvider `
+            -SleepProvider $SleepProvider | Out-Null
         return [pscustomobject][ordered]@{
             AlreadyStopped = $true
             Closed = $false
@@ -1043,12 +1020,19 @@ function Invoke-HeiGeCloseCodexFlow {
         $stopArgs = @{
             AppInfo = $context.App
             TimeoutSeconds = $TimeoutSeconds
+            Port = $Port
         }
         if ($StopProcessProvider) { $stopArgs.ProcessProvider = $StopProcessProvider }
         if ($CloseProvider) { $stopArgs.CloseProvider = $CloseProvider }
         if ($StopProvider) { $stopArgs.StopProvider = $StopProvider }
         if ($SleepProvider) { $stopArgs.SleepProvider = $SleepProvider }
+        if ($ListenerProvider) { $stopArgs.ListenerProvider = $ListenerProvider }
         Stop-CodexNormally @stopArgs
+    }
+
+    if ($StopCodexProvider) {
+        Wait-HeiGeCdpPortReleased -Port $Port -ListenerProvider $ListenerProvider `
+            -SleepProvider $SleepProvider | Out-Null
     }
 
     $remaining = @(Get-RunningCodex -AppInfo $context.App -ProcessProvider $StopProcessProvider)
@@ -1176,10 +1160,7 @@ function Invoke-HeiGeRestoreFlow {
 }
 
 function Get-HeiGeDefaultInstallRoot {
-    if (-not $env:USERPROFILE) {
-        throw "无法解析当前用户的默认安装目录。"
-    }
-    return (Join-Path $env:USERPROFILE ".codex\heige-codex-skin-studio")
+    return (Join-Path (Get-HeiGeCodexHome) "heige-codex-skin-studio")
 }
 
 function Assert-HeiGeUninstallNoReparseComponents {
@@ -1188,13 +1169,20 @@ function Assert-HeiGeUninstallNoReparseComponents {
     $root = [System.IO.Path]::GetPathRoot($resolved)
     $relative = $resolved.Substring($root.Length)
     $current = $root
-    foreach ($segment in @($relative -split '[\\/]')) {
+    $segments = @($relative -split '[\\/]' | Where-Object { $_ -ne "" })
+    for ($index = 0; $index -lt $segments.Count; $index++) {
+        $segment = [string]$segments[$index]
         if (-not $segment) { continue }
         $current = Join-Path $current $segment
         if (-not (Test-Path -LiteralPath $current)) { break }
         $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
-        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw "卸载路径不能包含 reparse point：$current"
+        $isFinal = $index -eq ($segments.Count - 1)
+        if (-not [bool]$item.PSIsContainer) {
+            throw "卸载路径组件不是目录：$current"
+        }
+        if ($isFinal -and
+            ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "卸载目标目录不能是 reparse point：$current"
         }
     }
     return $resolved
@@ -1254,10 +1242,8 @@ function Assert-HeiGeRemovableInstallRoot {
     }
     if (Test-Path -LiteralPath $resolved) {
         Assert-HeiGeUninstallNoReparseComponents -Path $resolved | Out-Null
-        $defaultInstall = Get-HeiGeComparablePath -Path (Get-HeiGeDefaultInstallRoot)
-        if ($resolved -ine $defaultInstall -and
-            -not (Test-HeiGeOwnedInstallMarker -InstallRoot $resolved)) {
-            throw "非默认安装目录缺少有效 HeiGe ownership marker，拒绝删除：$resolved"
+        if (-not (Test-HeiGeOwnedInstallMarker -InstallRoot $resolved)) {
+            throw "安装目录缺少有效 HeiGe ownership marker，拒绝删除：$resolved"
         }
     }
     return $resolved

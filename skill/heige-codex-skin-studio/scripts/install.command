@@ -3,12 +3,16 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 SOURCE="$ROOT/payload"
-TARGET="$HOME/.codex/heige-codex-skin-studio"
 
 fail() {
   print -u2 -- "HeiGe Codex Skin Studio：$1"
   exit "${2:-1}"
 }
+
+CODEX_ROOT="${CODEX_HOME:-$HOME/.codex}"
+[[ "$CODEX_ROOT" == /* && "$CODEX_ROOT" != "/" ]] \
+  || fail "CODEX_HOME 必须是非根目录的绝对路径：$CODEX_ROOT" 64
+TARGET="$CODEX_ROOT/heige-codex-skin-studio"
 
 probe_node() {
   local candidate="$1"
