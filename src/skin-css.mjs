@@ -173,6 +173,9 @@ export function buildSkinCss({
   backdrop-filter: none !important;
 }
 
+/* ChatGPT 模式的回复没有 Codex 的 annotation 属性，使用消息角色后缀定位
+ * 直接回复容器；避免给内部 Markdown 再加一层背景或依赖构建哈希类名。 */
+:root[data-heige-readability="on"] [data-content-search-unit-key$=":assistant"] > .group,
 :root[data-heige-readability="on"] [data-response-annotation-conversation] {
   box-sizing: border-box;
   color: var(--heige-text) !important;

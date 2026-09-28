@@ -351,6 +351,23 @@ function Get-CodexWin32Candidates {
     }
     $paths = @()
     foreach ($root in @($roots | Select-Object -Unique)) {
+        # 新版独立安装由 versions/current 联接选择当前版本；使用真实目录，
+        # 保持启动路径与 Win32_Process 返回的可执行文件路径一致。
+        $currentPath = Join-Path $root "versions\current"
+        if (Test-Path -LiteralPath $currentPath -PathType Container) {
+            $current = Get-Item -LiteralPath $currentPath -Force
+            $currentRoot = $current.FullName
+            if ($current.LinkType -eq "Junction" -or $current.LinkType -eq "SymbolicLink") {
+                $target = [string](@($current.Target)[0])
+                if (-not [System.IO.Path]::IsPathRooted($target)) {
+                    $target = Join-Path (Split-Path $currentPath -Parent) $target
+                }
+                $currentRoot = Get-HeiGeFullPath -Path $target
+            }
+            foreach ($name in @("ChatGPT.exe", "Codex.exe")) {
+                $paths += (Join-Path $currentRoot $name)
+            }
+        }
         foreach ($name in @("ChatGPT.exe", "Codex.exe")) {
             $paths += (Join-Path $root $name)
         }
@@ -1601,6 +1618,40 @@ Codex 仍在运行，无法自动正常退出（可能最小化到了托盘，�
 "@
 }
 
+function Start-HeiGeCodexExecutable {
+    param(
+        [Parameter(Mandatory = $true)]$AppInfo,
+        [string[]]$Arguments = @(),
+        [scriptblock]$StartProvider
+    )
+    if (-not $AppInfo.ExecutablePath -or
+        -not (Test-Path -LiteralPath $AppInfo.ExecutablePath -PathType Leaf)) {
+        throw "Codex 启动文件不存在：$($AppInfo.ExecutablePath)"
+    }
+    $startInfo = $null
+    if ($AppInfo.Kind -eq "Win32") {
+        $installRoot = Split-Path $AppInfo.ExecutablePath -Parent
+        $bundledCli = Join-Path $installRoot "resources\codex.exe"
+        if (Test-Path -LiteralPath $bundledCli -PathType Leaf) {
+            # 目录安装没有 MSIX 身份。显式选择本版本 CLI，绕过新版的
+            # contained-core 分支；更新器也会读取包身份，必须一并禁用。
+            # 只修改子进程环境，不污染控制器、终端或系统环境变量。
+            $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+            $startInfo.FileName = $AppInfo.ExecutablePath
+            $startInfo.WorkingDirectory = $installRoot
+            $startInfo.UseShellExecute = $false
+            $startInfo.Arguments = $Arguments -join " "
+            $startInfo.EnvironmentVariables["CODEX_CLI_PATH"] = $bundledCli
+            $startInfo.EnvironmentVariables["CODEX_SPARKLE_ENABLED"] = "false"
+        }
+    }
+    if ($StartProvider) { return & $StartProvider $AppInfo.ExecutablePath $Arguments $startInfo }
+    if ($startInfo) { return [System.Diagnostics.Process]::Start($startInfo) }
+    $startArgs = @{ FilePath = $AppInfo.ExecutablePath; PassThru = $true }
+    if ($Arguments.Count -gt 0) { $startArgs.ArgumentList = $Arguments }
+    return Start-Process @startArgs
+}
+
 function Start-CodexNative {
     param(
         [Parameter(Mandatory = $true)]$AppInfo,
@@ -1615,12 +1666,7 @@ function Start-CodexNative {
     if ($AppInfo.Kind -ne "Win32" -and $AppInfo.Kind -ne "StoreAlias") {
         throw "不支持的 Codex 启动类型：$($AppInfo.Kind)"
     }
-    if (-not $AppInfo.ExecutablePath -or
-        -not (Test-Path -LiteralPath $AppInfo.ExecutablePath -PathType Leaf)) {
-        throw "Codex 启动文件不存在：$($AppInfo.ExecutablePath)"
-    }
-    if ($StartProvider) { return & $StartProvider $AppInfo.ExecutablePath @() }
-    return Start-Process -FilePath $AppInfo.ExecutablePath -PassThru
+    return Start-HeiGeCodexExecutable -AppInfo $AppInfo -StartProvider $StartProvider
 }
 
 function Start-CodexWithCdp {
@@ -1629,7 +1675,8 @@ function Start-CodexWithCdp {
         $AppInfo,
         [scriptblock]$SleepProvider,
         [scriptblock]$MainRendererProvider,
-        [scriptblock]$ShowWindowProvider
+        [scriptblock]$ShowWindowProvider,
+        [scriptblock]$StartProvider
     )
     $ProgressPreference = "SilentlyContinue"
     if (-not $AppInfo) { $AppInfo = Resolve-CodexApp }
@@ -1664,10 +1711,10 @@ function Start-CodexWithCdp {
                     -Arguments "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$Port"
                 Write-Host ("已发出激活请求（PID {0}），等待调试端口 {1} 开放……" -f $activatedPid, $Port)
             } else {
-                Start-Process -FilePath $app -ArgumentList @(
+                Start-HeiGeCodexExecutable -AppInfo $AppInfo -StartProvider $StartProvider -Arguments @(
                     "--remote-debugging-address=127.0.0.1",
                     "--remote-debugging-port=$Port"
-                )
+                ) | Out-Null
                 Write-Host ("已启动 Codex，等待调试端口 {0} 开放……" -f $Port)
             }
         } catch {

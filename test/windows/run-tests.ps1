@@ -1,10 +1,13 @@
 ﻿param(
-    [ValidateSet("All", "Resolver", "ScheduledTask", "Entrypoints", "Installer")]
+    [ValidateSet("All", "Resolver", "ScheduledTask", "Entrypoints", "Installer", "Launcher")]
     [string]$Suite = "All"
 )
 
 $ErrorActionPreference = "Stop"
 $suites = @()
+if ($Suite -eq "All" -or $Suite -eq "Launcher") {
+    $suites += (Join-Path $PSScriptRoot "launcher.test.ps1")
+}
 if ($Suite -eq "All" -or $Suite -eq "Resolver") {
     $suites += (Join-Path $PSScriptRoot "resolver.test.ps1")
 }

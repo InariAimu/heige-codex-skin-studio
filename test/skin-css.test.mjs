@@ -288,6 +288,11 @@ test("uses a theme-specific card opacity for readability and environment cards",
   });
   assert.match(
     css,
+    /:root\[data-heige-readability="on"\]\s+\[data-content-search-unit-key\$=":assistant"\]\s*>\s*\.group,\s*:root\[data-heige-readability="on"\]\s+\[data-response-annotation-conversation\]\s*\{[^}]*var\(--heige-surface\) 94%, transparent/,
+    "ChatGPT 与 Codex 回复共用阅读增强开关和主题卡片透明度",
+  );
+  assert.match(
+    css,
     /:root\[data-heige-readability="on"\]\s+\[data-response-annotation-conversation\][\s\S]*?var\(--heige-surface\) 94%, transparent/,
   );
   assert.match(

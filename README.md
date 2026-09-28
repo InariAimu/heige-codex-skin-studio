@@ -43,6 +43,7 @@
 Windows 11 版本现已发布：[查看 v5.4.8 Release](https://github.com/HeiGeAi/heige-codex-skin-studio/releases/tag/v5.4.8)。
 
 - Windows 安装与恢复：使用 scripts\windows\install.bat / apply.bat，不修改 app.asar、应用二进制或签名资源。
+- Windows 目录安装启动兼容：支持 `versions/current` 当前版本目录；对自带 `resources/codex.exe` 的 Win32 安装，普通启动与 CDP 启动都会在子进程中设置 `CODEX_CLI_PATH` 指向同版本 CLI，并设置 `CODEX_SPARKLE_ENABLED=false`，规避 26.917.6896.0 的“该进程没有程序包标识符”错误。此方式关闭该次启动的内置更新器，不修改系统环境变量；Store/MSIX 启动方式保持原样。
 - 随 Windows 登录启动：开启「皮肤常驻」后会为当前用户注册登录计划任务，无需再次运行安装脚本。首次启用后请重启 Windows 或注销后重新登录一次；后台皮肤控制器将随登录启动，并在随后普通启动 Codex 时恢复主题与顶部入口。
 - 隐藏按钮：顶部主题入口可选择「隐藏此按钮」，收起为小圆点；点击即可恢复，状态会保存。
 - 随机主题：提供持久化的随机主题开关，随机选择主题并尽量避免连续重复。
