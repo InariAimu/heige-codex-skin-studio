@@ -91,7 +91,10 @@ function Select-CodexStorePackage {
 }
 
 function Get-CodexStorePackages {
-    return @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
+    # Keep an empty result as an actual empty array. Without the unary comma,
+    # PowerShell unwraps an empty function result to $null and the downstream
+    # mandatory Packages parameter reports a misleading binding error.
+    return ,@(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
         Test-CodexPackageName -Package $_ -ProductName $null
     })
 }
@@ -322,8 +325,13 @@ function Get-CodexVersionFromDirectory {
     $parent = Split-Path $Path -Parent
     $name = Split-Path $parent -Leaf
     $value = [version]"0.0"
+    # The current Codex installer exposes the active version through the stable
+    # versions\current junction. Prefer that valid launcher over stale installs.
+    if ($name -ieq 'current') { return [version]'65535.0' }
     if ($name -match '^app-(.+)$') {
         [version]::TryParse($Matches[1], [ref]$value) | Out-Null
+    } else {
+        [version]::TryParse($name, [ref]$value) | Out-Null
     }
     return $value
 }

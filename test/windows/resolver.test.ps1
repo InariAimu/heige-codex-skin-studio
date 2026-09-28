@@ -251,6 +251,18 @@ process.stdout.write(JSON.stringify(app));
         Assert-Equal $script:Win32Exe $app.ExecutablePath
     }
 
+    Test-Case "Closed current Codex install resolves from versions current without Store packages" {
+        $currentExe = Join-Path $script:LocalAppData "Codex\versions\current\ChatGPT.exe"
+        New-Item -ItemType Directory -Path (Split-Path $currentExe -Parent) -Force | Out-Null
+        New-Item -ItemType File -Path $currentExe -Force | Out-Null
+
+        $app = Resolve-CodexApp -OverridePath $null -Packages @() -ProcessProvider { @() }
+
+        Assert-Equal "Win32" $app.Kind
+        Assert-Equal $currentExe $app.ExecutablePath
+        Assert-Equal (Split-Path $currentExe -Parent) $app.InstallPath
+    }
+
     Test-Case "Store process path selects one exact package regardless of order" {
         $app = Resolve-CodexApp -OverridePath $null -Packages @($script:Packages[1], $script:Packages[0]) -ProcessProvider {
             @([pscustomobject]@{ Path = $script:CodexExe; Id = 42; ProcessName = "Codex" })
