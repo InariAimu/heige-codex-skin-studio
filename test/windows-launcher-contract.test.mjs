@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const execFileAsync = promisify(execFile);
 
 async function source(relativePath) {
   return readFile(join(repositoryRoot, relativePath), "utf8");
@@ -78,4 +82,40 @@ test("Windows Start Menu migration trusts only the exact owned legacy launcher",
   assert.match(owned, /enable-skin\.bat/);
   assert.match(owned, /Get-HeiGeShortcutObservation/g);
   assert.doesNotMatch(owned, /wildcard|like|regex/i);
+});
+
+test("Windows PowerShell finds the main renderer among multiple CDP targets", {
+  skip: process.platform !== "win32",
+}, async (t) => {
+  const mainUrl = "app://-/index.html";
+  const targets = [
+    { type: "page", url: `${mainUrl}?initialRoute=%2Favatar-overlay` },
+    { type: "webview", url: mainUrl },
+  ];
+  const server = createServer((_request, response) => response.end(JSON.stringify(targets)));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const powershell = join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const probe = async () => {
+    const { stdout } = await execFileAsync(powershell, [
+      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+      ". $env:HEIGE_TEST_RENDERER_COMMON; Test-HeiGeCodexMainRenderer -Port $env:HEIGE_TEST_RENDERER_PORT",
+    ], {
+      env: {
+        ...process.env,
+        HEIGE_TEST_RENDERER_COMMON: join(repositoryRoot, "scripts", "windows", "lib", "common.ps1"),
+        HEIGE_TEST_RENDERER_PORT: String(server.address().port),
+      },
+      timeout: 10_000,
+      windowsHide: true,
+    });
+    return stdout.trim();
+  };
+  assert.equal(await probe(), "False");
+  targets.push({ type: "page", url: mainUrl });
+  assert.equal(await probe(), "True");
 });

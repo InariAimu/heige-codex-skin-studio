@@ -27,6 +27,16 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   );
   assert.match(
     css,
+    /:root\[data-codex-window-type="electron"\]\s+\[data-app-shell-frame\]\[data-app-shell-page-surface="true"\]\s*\{[^}]*background:\s*transparent\s*!important/s,
+    "26.1117 的桌面页面框架不能遮住皮肤背景",
+  );
+  assert.match(
+    css,
+    /:root\[data-codex-window-type="electron"\]\s+\[data-app-shell-workspace\]\s*>\s*\[data-app-shell-surface-backing="true"\]\s*\{\s*background-color:\s*transparent\s*!important\s*;\s*\}/,
+    "26.1117 的工作区底板必须透出壁纸，同时保留原生边框",
+  );
+  assert.match(
+    css,
     /\.main-surface,\s*\.browser-main-surface,\s*\[data-app-shell-main-surface\]\s*\{[^}]*background:\s*linear-gradient\(180deg,\s*transparent 0 40%,\s*color-mix\(in srgb, var\(--heige-surface\) 74%, transparent\) 100%\)\s*!important/s,
     "26.818 的主内容面改用稳定 data 属性；保留旧 class 以兼容 26.715",
   );
@@ -124,8 +134,12 @@ test("builds one fast generic skin from a theme and image data URL", () => {
   );
   assert.match(
     css,
-    /\[data-heige-role="thread-summary-panel-surface"\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--heige-surface\) 90%, transparent\)\s*!important[^}]*border:\s*1px solid color-mix\(in srgb, var\(--heige-accent\) 18%, transparent\)\s*!important[^}]*box-shadow:\s*none\s*!important/s,
-    "26.818 真实 summary panel 由运行时标记后着色",
+    /\[data-summary-panel-variant="summary"\]\.bg-surface-elevated-secondary,\s*\[data-heige-role="thread-summary-panel-surface"\]\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--heige-surface\) 90%, transparent\)\s*!important[^}]*border:\s*1px solid color-mix\(in srgb, var\(--heige-accent\) 18%, transparent\)\s*!important[^}]*box-shadow:\s*none\s*!important/s,
+    "26.1117 直接匹配多个面板，旧版仍能通过运行时标记着色",
+  );
+  assert.match(
+    css,
+    /\[data-summary-panel-variant="summary"\]\.bg-surface-elevated-secondary\s+:is\(button,\s*\[data-slot="thread-summary-panel-item-label"\],\s*\.text-token-foreground\)[^}]*\{[^}]*color:\s*var\(--heige-text\)\s*!important/s,
   );
   assert.match(
     css,

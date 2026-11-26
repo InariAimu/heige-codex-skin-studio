@@ -152,6 +152,16 @@ export function buildSkinCss({
   backdrop-filter: none !important;
 }
 
+/* Codex 26.1117 的页面框架会在 #root 壁纸上再绘制一层原生背景。 */
+:root[data-codex-window-type="electron"] [data-app-shell-frame][data-app-shell-page-surface="true"] {
+  background: transparent !important;
+}
+
+/* 工作区的独立底板在主内容渐变下方绘制原生实色，保留其边框伪元素。 */
+:root[data-codex-window-type="electron"] [data-app-shell-workspace] > [data-app-shell-surface-backing="true"] {
+  background-color: transparent !important;
+}
+
 .main-surface,
 .browser-main-surface,
 [data-app-shell-main-surface] {
@@ -227,8 +237,9 @@ export function buildSkinCss({
   backdrop-filter: none !important;
 }
 
-/* Codex 26.818 把真实 summary panel 移出了 data-pip-obstacle；运行时从
- * 稳定的 data-slot 子节点向上定位表面并添加本工具自有标记。 */
+/* 新版会同时挂载多个环境信息面板，直接匹配原生面板表面。
+ * 旧版继续使用从 data-slot 子节点定位的标记。 */
+[data-summary-panel-variant="summary"].bg-surface-elevated-secondary,
 [data-heige-role="thread-summary-panel-surface"] {
   color: var(--heige-text) !important;
   background: color-mix(in srgb, var(--heige-surface) ${cardOpacity}%, transparent) !important;
@@ -244,6 +255,7 @@ export function buildSkinCss({
 [data-pip-obstacle="thread-summary-panel"] button,
 [data-pip-obstacle="thread-summary-panel"] .text-fade-truncate,
 [data-pip-obstacle="thread-summary-panel"] .text-token-foreground,
+[data-summary-panel-variant="summary"].bg-surface-elevated-secondary :is(button, [data-slot="thread-summary-panel-item-label"], .text-token-foreground),
 [data-heige-role="thread-summary-panel-surface"] button,
 [data-heige-role="thread-summary-panel-surface"] [data-slot="thread-summary-panel-item-label"],
 [data-heige-role="thread-summary-panel-surface"] .text-token-foreground {

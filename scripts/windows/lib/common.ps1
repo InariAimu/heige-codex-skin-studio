@@ -1471,7 +1471,8 @@ function Test-HeiGeCodexMainRenderer {
         } finally {
             $reader.Close()
         }
-        $targets = @(ConvertFrom-Json -InputObject $json)
+        # Windows PowerShell 5.1 emits the parsed JSON array as one pipeline object.
+        $targets = ConvertFrom-Json -InputObject $json
         return @($targets | Where-Object {
             [string]$_.type -ceq "page" -and [string]$_.url -ceq "app://-/index.html"
         }).Count -gt 0
